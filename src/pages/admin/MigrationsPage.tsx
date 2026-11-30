@@ -18,6 +18,7 @@ import { karbonPrimaryMeta, karbonSyncMeta } from '@/constants/karbonStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
+import { formatMigrationTime } from '@/utils/migrationTime';
 
 const PAGE_SIZE = 20;
 /** The server's cap: high enough to list the whole Operation Team without typing. */
@@ -263,7 +264,7 @@ const MigrationsPage: React.FC = () => {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                {['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Created', ''].map((h) => (
+                {['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Migration time', 'Created', ''].map((h) => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide whitespace-nowrap">
                     {h}
                   </th>
@@ -274,14 +275,14 @@ const MigrationsPage: React.FC = () => {
               {loading ? (
                 Array(6).fill(null).map((_, i) => (
                   <tr key={i}>
-                    {Array(8).fill(null).map((__, j) => (
+                    {Array(10).fill(null).map((__, j) => (
                       <td key={j} className="px-4 py-3"><div className="h-3 bg-bg-lighter rounded animate-pulse w-20" /></td>
                     ))}
                   </tr>
                 ))
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="text-center py-10 text-sm text-text-secondary">
+                  <td colSpan={10} className="text-center py-10 text-sm text-text-secondary">
                     {debouncedSearch
                       ? `No migrations match “${debouncedSearch}”`
                       : hasFilters ? 'No migrations match the selected filters' : 'No migrations to show'}
@@ -367,6 +368,9 @@ const MigrationsPage: React.FC = () => {
                           </div>
                           <span className="text-xs text-text-secondary tabular-nums w-8 text-right">{m.progress}%</span>
                         </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
+                        {formatMigrationTime(m)}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
                         {new Date(m.createdAt).toLocaleString('en-AU', { dateStyle: 'short', timeStyle: 'short' })}

@@ -98,6 +98,8 @@ export interface AdminMigrationListItem {
   plan: { name: string } | null;
   /** Total years when the order extends the plan's history (customer-paid or Operation Team); null = the plan's own. */
   yearsOverride?: number | null;
+  /** Records found in the source; null when no count was reported. */
+  dataCount?: { totalRecords: number; categories: Record<string, number> | null } | null;
   /** Karbon mirror state — null when the integration has never run for this row. */
   karbonWorkItem: KarbonWorkItemSummary | null;
 }
@@ -192,10 +194,20 @@ export interface ListAdminMigrationsParams {
   operatorId?: number;
   /** Only migrations of this migration pair. */
   migrationPairId?: string;
+  /** Only migrations needing this kind of attention (the dashboard's counts). */
+  attention?: MigrationAttention;
   search?: string;
   skip?: number;
   take?: number;
 }
+
+export const ATTENTION_LABEL = {
+  failed: 'Failed',
+  stuck: 'Stuck',
+  qa_pending: 'Waiting for QA',
+  karbon_failed: 'Karbon sync errors',
+} as const;
+export type MigrationAttention = keyof typeof ATTENTION_LABEL;
 
 export interface OperatorOption { id: number; name: string; email: string | null }
 export interface PairOption {

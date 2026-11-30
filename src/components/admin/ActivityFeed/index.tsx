@@ -30,19 +30,31 @@ function relativeTime(iso: string): string {
 interface ActivityFeedProps {
   items: ActivityItem[];
   loading?: boolean;
+  /** Pass both to make the feed collapsible. */
+  open?: boolean;
+  onToggle?: () => void;
 }
 
-export const ActivityFeed: React.FC<ActivityFeedProps> = ({ items, loading }) => (
+export const ActivityFeed: React.FC<ActivityFeedProps> = ({ items, loading, open = true, onToggle }) => (
   <div className="bg-white border border-border rounded-xl overflow-hidden shadow-card h-full">
     <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-bg-light">
       <h3 className="text-sm font-bold text-text-primary">Live Activity</h3>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-green-600">
-        <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
-        Live
+      <div className="flex items-center gap-3">
+        {open && (
+          <div className="flex items-center gap-1.5 text-xs font-medium text-green-600">
+            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
+            Live
+          </div>
+        )}
+        {onToggle && (
+          <button onClick={onToggle} aria-expanded={open} className="text-xs font-semibold text-blue-600 hover:underline">
+            {open ? 'Hide activity' : 'Show activity'}
+          </button>
+        )}
       </div>
     </div>
 
-    <div className="divide-y divide-border overflow-y-auto max-h-[520px]">
+    <div className="divide-y divide-border overflow-y-auto max-h-[520px]" hidden={!open}>
       {loading ? (
         Array(6).fill(null).map((_, i) => (
           <div key={i} className="flex items-start gap-3 px-5 py-3.5 animate-pulse">

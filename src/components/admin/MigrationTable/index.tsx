@@ -2,6 +2,7 @@ import React from 'react';
 import { cn, formatNumber, formatPercent } from '@/utils/format';
 import { PLATFORM_COLORS, PLATFORM_ABBR } from '@/constants/logos';
 import { normalizePlatform } from '@/utils/platformMap';
+import { formatMinutes } from '@/utils/migrationTime';
 import type { AnalyticsPair } from '@/types/api';
 
 interface MigrationTableProps {
@@ -14,7 +15,7 @@ export const MigrationTable: React.FC<MigrationTableProps> = ({ pairs, loading }
     <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-bg-light">
       <h3 className="text-sm font-bold text-text-primary">Pair-wise Migration Breakdown</h3>
       <span className="text-xs text-text-secondary">
-        {loading ? 'Loading…' : `${pairs.length} pair${pairs.length !== 1 ? 's' : ''} · Live data`}
+        {loading ? 'Loading…' : `${pairs.length} pair${pairs.length !== 1 ? 's' : ''}`}
       </span>
     </div>
 
@@ -22,7 +23,7 @@ export const MigrationTable: React.FC<MigrationTableProps> = ({ pairs, loading }
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border bg-bg-light">
-            {['Migration Pair', 'Total', 'Completed', 'In Progress', 'Draft', 'Failed', 'Success Rate', 'Status', 'Avg. Time'].map((h) => (
+            {['Migration Pair', 'Total', 'Completed', 'In Progress', 'Draft', 'Failed', 'Success Rate', 'Status', 'Turnaround', 'Processing'].map((h) => (
               <th
                 key={h}
                 className="px-4 py-2.5 text-left text-[10px] font-semibold text-text-secondary uppercase tracking-wider whitespace-nowrap"
@@ -36,7 +37,7 @@ export const MigrationTable: React.FC<MigrationTableProps> = ({ pairs, loading }
           {loading ? (
             Array(5).fill(null).map((_, i) => (
               <tr key={i} className="border-b border-border">
-                {Array(9).fill(null).map((__, j) => (
+                {Array(10).fill(null).map((__, j) => (
                   <td key={j} className="px-4 py-3">
                     <div className="h-3 bg-bg-lighter rounded animate-pulse w-16" />
                   </td>
@@ -45,7 +46,7 @@ export const MigrationTable: React.FC<MigrationTableProps> = ({ pairs, loading }
             ))
           ) : pairs.length === 0 ? (
             <tr>
-              <td colSpan={9} className="text-center py-10 text-sm text-text-secondary">
+              <td colSpan={10} className="text-center py-10 text-sm text-text-secondary">
                 No pair data available
               </td>
             </tr>
@@ -110,13 +111,15 @@ export const MigrationTable: React.FC<MigrationTableProps> = ({ pairs, loading }
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex items-center gap-1.5">
-                      <span className={cn('w-2 h-2 rounded-full', p.isActive && p.inProgress > 0 ? 'bg-green-500 animate-pulse' : 'bg-text-tertiary')} />
+                      {/* The pair's own setting: counts follow the date filter, this must not. */}
+                      <span className={cn('w-2 h-2 rounded-full', p.isMaintenance ? 'bg-amber-500' : p.isActive ? 'bg-green-500' : 'bg-text-tertiary')} />
                       <span className="text-xs text-text-secondary">
-                        {p.isActive && p.inProgress > 0 ? 'Active' : p.isMaintenance ? 'Maintenance' : 'Idle'}
+                        {p.isMaintenance ? 'Maintenance' : p.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-text-secondary">{p.avgDurationMinutes} min</td>
+                  <td className="px-4 py-3 text-xs text-text-secondary whitespace-nowrap">{formatMinutes(p.turnaroundMinutes)}</td>
+                  <td className="px-4 py-3 text-xs text-text-secondary whitespace-nowrap">{formatMinutes(p.processingMinutes)}</td>
                 </tr>
               );
             })

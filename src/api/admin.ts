@@ -5,6 +5,8 @@ import type {
   AnalyticsOutcomes,
   AnalyticsPair,
   AnalyticsSummary,
+  AnalyticsTrend,
+  AnalyticsAttention,
   ApiResponse,
   AuditLogItem,
   AuthenticateAdminRequest,
@@ -14,6 +16,7 @@ import type {
   UpdateAdminProfileRequest,
   UpdateProfileImageRequest,
 } from '@/types/api';
+import type { DashboardQuery } from '@/utils/dashboardFilter';
 
 export const adminService = {
   /** Get the admin's own profile. */
@@ -59,17 +62,29 @@ const isSummary = (d: any) =>
   [d.totalDelta, d.successRateDelta, d.activeNowDelta, d.avgDurationDelta].every(isDelta);
 
 export const analyticsService = {
-  /** 4 KPI stat cards. Cache: 30 s. */
-  getSummary: () =>
+  /** KPI stat cards. Cache: 30 s. */
+  getSummary: (params?: DashboardQuery) =>
     apiClient
-      .get<AnalyticsSummary>('/admin/analytics/summary')
+      .get<AnalyticsSummary>('/admin/analytics/summary', { params })
       .then((r) => expectShape(r.data, isSummary, 'summary')),
 
   /** Pair-by-pair breakdown table. Cache: 30 s. */
-  getPairs: () =>
+  getPairs: (params?: DashboardQuery) =>
     apiClient
-      .get<{ pairs: AnalyticsPair[] }>('/admin/analytics/pairs')
+      .get<{ pairs: AnalyticsPair[] }>('/admin/analytics/pairs', { params })
       .then((r) => expectShape(r.data, (d) => Array.isArray(d?.pairs), 'pairs')),
+
+  /** Orders created per day, week or month. Cache: 30 s. */
+  getTrend: (params?: DashboardQuery) =>
+    apiClient
+      .get<AnalyticsTrend>('/admin/analytics/trend', { params })
+      .then((r) => expectShape(r.data, (d) => Array.isArray(d?.points), 'trend')),
+
+  /** Current backlog; never limited by date. */
+  getAttention: (pairId?: string) =>
+    apiClient
+      .get<AnalyticsAttention>('/admin/analytics/attention', { params: pairId ? { pairId } : undefined })
+      .then((r) => expectShape(r.data, (d) => ['failed', 'stuck', 'qaPending', 'karbonFailed'].every((k) => typeof d?.[k] === 'number'), 'attention')),
 
   /** Live activity feed. Cache: 10 s. */
   getActivity: (limit = 20) =>

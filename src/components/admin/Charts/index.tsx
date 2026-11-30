@@ -39,7 +39,7 @@ export const BarChart: React.FC<BarChartProps> = ({ outcomes, loading }) => {
 
             return (
               <div key={row.id} className="flex items-center gap-3">
-                <div className="w-24 text-right text-xs text-text-secondary font-medium whitespace-nowrap shrink-0 truncate">
+                <div title={row.displayName} className="w-24 text-right text-xs text-text-secondary font-medium whitespace-nowrap shrink-0 truncate">
                   {row.displayName}
                 </div>
                 <div className="flex-1 h-5 bg-bg-lighter rounded overflow-hidden">
@@ -87,7 +87,8 @@ function buildArcs(
 ) {
   const circ = 2 * Math.PI * r;
   let offset = 0;
-  return slices.map(({ value, color }, i) => {
+  // A filter can leave nothing to draw, and a zero slice with round caps still paints a dot.
+  return slices.filter((s) => s.value > 0).map(({ value, color }, i) => {
     const dash = (value / total) * circ;
     const gap  = circ - dash;
     const el = (
@@ -118,7 +119,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({ outcomes, loading }) => 
     : [];
 
   const total       = outcomes?.total ?? 1;
-  const successRate = outcomes?.successRate.toFixed(1) ?? '—';
+  const successRate = outcomes?.total ? `${outcomes.successRate.toFixed(1)}%` : '—';
 
   return (
     <div className="bg-white border border-border rounded-xl overflow-hidden shadow-card">
@@ -135,7 +136,7 @@ export const DonutChart: React.FC<DonutChartProps> = ({ outcomes, loading }) => 
             <circle cx="69" cy="69" r="52" fill="none" style={{ stroke: 'rgb(var(--bg-lighter))' }} strokeWidth="18" />
             {buildArcs(data, total)}
             <text x="69" y="64" textAnchor="middle" fontSize="19" fontWeight="700" style={{ fill: 'rgb(var(--text-primary))' }} fontFamily="IBM Plex Sans, sans-serif">
-              {successRate}%
+              {successRate}
             </text>
             <text x="69" y="79" textAnchor="middle" fontSize="9.5" style={{ fill: 'rgb(var(--text-secondary))' }} fontFamily="IBM Plex Sans, sans-serif">
               success rate

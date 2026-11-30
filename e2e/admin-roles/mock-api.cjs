@@ -66,6 +66,9 @@ http.createServer((req, res) => {
     if (u === '/roles') return send(res, 200, []);
     if (u === '/admin/analytics/summary') return send(res, 200, { totalMigrations: 3, totalDelta: {}, successRate: 100, successRateDelta: {}, activeNow: 0, activeNowDelta: {}, avgDurationMinutes: 1, avgDurationDelta: {} });
     if (u === '/admin/analytics/pairs') return send(res, 200, { pairs: [] });
+    if (u === '/admin/analytics/trend') return send(res, 200, { bucket: 'day', points: [] });
+    if (u === '/admin/analytics/attention') return send(res, 200, { failed: 0, stuck: 0, qaPending: 0, karbonFailed: 0, mmcFailed: 0, stuckAfterMinutes: 60 });
+    if (u === '/admin/migrations/filter-options/pairs') return send(res, 200, []);
     if (u === '/admin/analytics/activity') return send(res, 200, { items: [] });
     if (u === '/admin/analytics/outcomes') return send(res, 200, {});
     if (u === '/migration-pairs/available') return send(res, 200, []);

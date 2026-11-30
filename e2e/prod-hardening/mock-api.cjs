@@ -32,6 +32,9 @@ http.createServer((req, res) => {
     // dashboard
     if (u === '/admin/analytics/summary') return send(res, 200, { totalMigrations: 3, totalDelta: D, successRate: 100, successRateDelta: D, activeNow: 0, activeNowDelta: D, avgDurationMinutes: 1, avgDurationDelta: D });
     if (u === '/admin/analytics/pairs') return send(res, 200, { pairs: [] });
+    if (u === '/admin/analytics/trend') return send(res, 200, { bucket: 'day', points: [] });
+    if (u === '/admin/analytics/attention') return send(res, 200, { failed: 0, stuck: 0, qaPending: 0, karbonFailed: 0, mmcFailed: 0, stuckAfterMinutes: 60 });
+    if (u === '/admin/migrations/filter-options/pairs') return send(res, 200, []);
     if (u === '/admin/analytics/activity') return S.failActivity ? send(res, 500, { message: 'Internal server error' }) : send(res, 200, { items: [] });
     if (u === '/admin/analytics/outcomes') return send(res, 200, { total: 0, successRate: 0, completed: 0, failed: 0, inProgress: 0, cancelled: 0, underReview: 0 });
     // pairs + logos

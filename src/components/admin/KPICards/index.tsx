@@ -1,9 +1,10 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { cn, formatNumber } from '@/utils/format';
+import { formatMinutes } from '@/utils/migrationTime';
 import type { AnalyticsSummary } from '@/types/api';
 
-const ICONS = ['🔄', '✅', '⚡', '⏱️'];
+const ICONS = ['🔄', '✅', '⚡', '⏱️', '⚙️'];
 
 interface KPICardsProps {
   data: AnalyticsSummary | null;
@@ -32,16 +33,20 @@ export const KPICards: React.FC<KPICardsProps> = ({ data, loading }) => {
           positive: data.activeNowDelta.positive,
         },
         {
-          label: 'Avg Duration',
-          value: `${data.avgDurationMinutes} min`,
-          change: data.avgDurationDelta.label,
-          positive: data.avgDurationDelta.positive,
+          label: 'Avg Turnaround',
+          value: formatMinutes(data.turnaroundMinutes),
+          hint: 'Created → completed',
+        },
+        {
+          label: 'Avg Processing',
+          value: formatMinutes(data.processingMinutes),
+          hint: 'Started → completed',
         },
       ]
-    : Array(4).fill(null);
+    : Array(5).fill(null);
 
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-5">
       {cards.map((kpi, i) => (
         <motion.div
           key={i}
@@ -67,14 +72,20 @@ export const KPICards: React.FC<KPICardsProps> = ({ data, loading }) => {
               <p className="text-3xl font-bold text-text-primary tracking-tight leading-none mb-2">
                 {kpi.value}
               </p>
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full',
-                  kpi.positive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700',
-                )}
-              >
-                {kpi.positive ? '↑' : '↓'} {kpi.change}
-              </span>
+              {'hint' in kpi ? (
+                <span className="text-xs text-text-secondary">{kpi.hint}</span>
+              ) : kpi.change ? (
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full',
+                    kpi.positive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700',
+                  )}
+                >
+                  {kpi.positive ? '↑' : '↓'} {kpi.change}
+                </span>
+              ) : (
+                <span className="text-xs text-text-secondary">No earlier data to compare</span>
+              )}
             </>
           )}
         </motion.div>

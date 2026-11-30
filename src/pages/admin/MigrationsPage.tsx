@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ORDER_SOURCE_LABEL,
@@ -9,6 +9,8 @@ import {
   type MigrationStatusGroup,
   type OperatorOption,
   type PairOption,
+  ATTENTION_LABEL,
+  type MigrationAttention,
   runnerRoleLabel,
   isNamedRunner,
 } from '@/api/adminMigrations';
@@ -18,7 +20,7 @@ import { karbonPrimaryMeta, karbonSyncMeta } from '@/constants/karbonStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
-import { formatMigrationTime } from '@/utils/migrationTime';
+import { formatProcessing, formatTurnaround } from '@/utils/migrationTime';
 
 const PAGE_SIZE = 20;
 /** The server's cap: high enough to list the whole Operation Team without typing. */
@@ -41,6 +43,10 @@ const pairToOption = (p: PairOption): SelectOption => ({
 
 const MigrationsPage: React.FC = () => {
   const navigate = useNavigate();
+  // The dashboard links here with ?attention= and ?pair=. The URL stays the source of truth for attention.
+  const [params, setParams] = useSearchParams();
+  const rawAttention = params.get('attention') ?? '';
+  const attention = rawAttention in ATTENTION_LABEL ? (rawAttention as MigrationAttention) : undefined;
   const [tab, setTab] = useState<Tab>('all');
   const [skip, setSkip] = useState(0);
   const [source, setSource] = useState<OrderSource | 'all'>('all');
@@ -50,7 +56,10 @@ const MigrationsPage: React.FC = () => {
   // Runner (Operation Team member) and pair filters. The picked option is stored whole so the
   // control still names it after the option lists change under a new search.
   const [operator, setOperator] = useState<SelectOption | null>(null);
-  const [pair, setPair] = useState<SelectOption | null>(null);
+  const [pair, setPair] = useState<SelectOption | null>(() => {
+    const id = params.get('pair');
+    return id ? { value: id, label: 'Selected pair' } : null;
+  });
   const [operatorQuery, setOperatorQuery] = useState('');
   const [debouncedOperatorQuery, setDebouncedOperatorQuery] = useState('');
   const [operatorOptions, setOperatorOptions] = useState<SelectOption[]>([]);
@@ -110,11 +119,16 @@ const MigrationsPage: React.FC = () => {
     return () => ctrl.abort();
   }, [pairsReload]);
 
-  // Any filter change resets pagination back to the first page.
-  useEffect(() => { setSkip(0); }, [tab, source, debouncedSearch, operator?.value, pair?.value]);
+  // A pair that arrived in the URL gets its real name once the options load.
+  useEffect(() => {
+    setPair((p) => (p && pairOptions.find((o) => o.value === p.value)) || p);
+  }, [pairOptions]);
 
-  const hasFilters = tab !== 'all' || source !== 'all' || !!search || !!operator || !!pair;
-  const clearFilters = () => { setTab('all'); setSource('all'); setSearch(''); setOperator(null); setPair(null); };
+  // Any filter change resets pagination back to the first page.
+  useEffect(() => { setSkip(0); }, [tab, source, debouncedSearch, operator?.value, pair?.value, attention]);
+
+  const hasFilters = tab !== 'all' || source !== 'all' || !!search || !!operator || !!pair || !!attention;
+  const clearFilters = () => { setTab('all'); setSource('all'); setSearch(''); setOperator(null); setPair(null); setParams({}, { replace: true }); };
 
   // Only the latest list request may write state: a slow earlier one must not overwrite newer filters.
   const latestLoad = useRef(0);
@@ -129,6 +143,7 @@ const MigrationsPage: React.FC = () => {
         search: debouncedSearch || undefined,
         operatorId: operator ? Number(operator.value) : undefined,
         migrationPairId: pair?.value,
+        attention,
         skip,
         take: PAGE_SIZE,
       });
@@ -146,7 +161,7 @@ const MigrationsPage: React.FC = () => {
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [tab, source, skip, debouncedSearch, operator, pair]);
+  }, [tab, source, skip, debouncedSearch, operator, pair?.value, attention]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -180,6 +195,15 @@ const MigrationsPage: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {attention && (
+              <button
+                onClick={() => { params.delete('attention'); setParams(params, { replace: true }); }}
+                aria-label={`Remove filter: ${ATTENTION_LABEL[attention]}`}
+                className="px-3 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors"
+              >
+                Needs attention: {ATTENTION_LABEL[attention]} ✕
+              </button>
+            )}
             <div className="relative">
               <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-text-tertiary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
@@ -264,7 +288,7 @@ const MigrationsPage: React.FC = () => {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                {['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Migration time', 'Created', ''].map((h) => (
+                {['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Turnaround', 'Processing', 'Data count', 'Created', ''].map((h) => (
                   <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide whitespace-nowrap">
                     {h}
                   </th>
@@ -275,14 +299,14 @@ const MigrationsPage: React.FC = () => {
               {loading ? (
                 Array(6).fill(null).map((_, i) => (
                   <tr key={i}>
-                    {Array(10).fill(null).map((__, j) => (
+                    {Array(12).fill(null).map((__, j) => (
                       <td key={j} className="px-4 py-3"><div className="h-3 bg-bg-lighter rounded animate-pulse w-20" /></td>
                     ))}
                   </tr>
                 ))
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="text-center py-10 text-sm text-text-secondary">
+                  <td colSpan={12} className="text-center py-10 text-sm text-text-secondary">
                     {debouncedSearch
                       ? `No migrations match “${debouncedSearch}”`
                       : hasFilters ? 'No migrations match the selected filters' : 'No migrations to show'}
@@ -370,7 +394,16 @@ const MigrationsPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
-                        {formatMigrationTime(m)}
+                        {formatTurnaround(m)}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
+                        {formatProcessing(m)}
+                      </td>
+                      <td
+                        className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap"
+                        title={Object.entries(m.dataCount?.categories ?? {}).map(([name, n]) => `${name}: ${n.toLocaleString('en-AU')}`).join('\n') || undefined}
+                      >
+                        {m.dataCount ? m.dataCount.totalRecords.toLocaleString('en-AU') : '—'}
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
                         {new Date(m.createdAt).toLocaleString('en-AU', { dateStyle: 'short', timeStyle: 'short' })}

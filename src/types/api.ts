@@ -642,6 +642,8 @@ export interface AnalyticsSummary {
   activeNowDelta: AnalyticsDelta;
   avgDurationMinutes: number;
   avgDurationDelta: AnalyticsDelta;
+  turnaroundMinutes?: number | null; // created → completed
+  processingMinutes?: number | null; // started → completed
 }
 
 export interface AnalyticsPair {
@@ -658,6 +660,23 @@ export interface AnalyticsPair {
   isActive: boolean;
   isMaintenance: boolean;
   avgDurationMinutes: number;
+  turnaroundMinutes?: number | null;
+  processingMinutes?: number | null;
+}
+
+export interface AnalyticsTrend {
+  bucket: 'day' | 'week' | 'month';
+  points: Array<{ date: string; total: number; completed: number; failed: number }>;
+}
+
+export interface AnalyticsAttention {
+  failed: number;
+  stuck: number;
+  qaPending: number;
+  karbonFailed: number;
+  /** Null when filtered by pair: website order failures carry none. */
+  mmcFailed: number | null;
+  stuckAfterMinutes: number;
 }
 
 // Identity behind an activity, resolved server-side (no raw IDs leaked to UI).

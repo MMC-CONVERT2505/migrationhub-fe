@@ -24,14 +24,27 @@ interface PairLogo { image: string; name: string }
 
 export type OrderSource = 'MIGRATION_HUB' | 'APP_STORE';
 
-/** Payment gateways as people read them; the stored value for Xero App Store payments stays "AppStore". */
+/** Payment gateways as people read them; "AppStore" is the stored value for payments a migration tool collected. */
 export const gatewayLabel = (gateway: string | null | undefined): string =>
-  gateway === 'AppStore' ? 'Xero App Store' : (gateway ?? '—');
+  gateway === 'AppStore' ? 'Collected by migration tool' : (gateway ?? '—');
 
 export const ORDER_SOURCE_LABEL: Record<OrderSource, string> = {
   MIGRATION_HUB: 'MigrationHub',
-  APP_STORE: 'Xero App Store',
+  // The stored value only says a tool reported the order, not where the customer placed it.
+  APP_STORE: 'Migration tool',
 };
+
+export type OrderChannel = 'xero_app_store' | 'website' | 'direct';
+const CHANNEL_LABEL: Record<OrderChannel, string> = {
+  xero_app_store: 'Xero App Store',
+  website: 'Tool · Website',
+  direct: 'Tool · Direct',
+};
+
+/** What to call an order's source: the declared channel when the tool sent one. */
+export const orderSourceLabel = (m: { orderSource: OrderSource; externalDetails?: { channel?: string } | null }): string =>
+  (m.orderSource === 'APP_STORE' && CHANNEL_LABEL[m.externalDetails?.channel as OrderChannel]) ||
+  (ORDER_SOURCE_LABEL[m.orderSource] ?? 'MigrationHub');
 
 export interface AdminMigrationPair {
   source: string;
@@ -94,7 +107,7 @@ export interface AdminMigrationListItem {
   /** An Operation Team member started this paid migration without payment. */
   paymentWaived: boolean;
   /** What a Xero App Store tool said it sold (years, matched plan…); null for hub orders. */
-  externalDetails?: { years?: number | null; isInception?: boolean } | null;
+  externalDetails?: { years?: number | null; isInception?: boolean; channel?: string } | null;
   plan: { name: string } | null;
   /** Total years when the order extends the plan's history (customer-paid or Operation Team); null = the plan's own. */
   yearsOverride?: number | null;
@@ -188,6 +201,9 @@ export interface AdminMigrationListResponse {
 }
 
 export interface ListAdminMigrationsParams {
+  /** Created-date window as ISO instants; `to` is exclusive. Send both or neither. */
+  from?: string;
+  to?: string;
   group?: MigrationStatusGroup;
   orderSource?: OrderSource;
   /** Only migrations created by this Operation Team member (user id). */

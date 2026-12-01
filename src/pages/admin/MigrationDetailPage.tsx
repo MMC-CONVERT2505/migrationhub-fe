@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  ORDER_SOURCE_LABEL,
+  orderSourceLabel,
   gatewayLabel,
   type PaymentStatus,
   adminMigrationsService,
@@ -328,7 +328,7 @@ const MigrationDetailPage: React.FC = () => {
                   : m.migrationPair.isFree
                   ? 'Free migration — no payment is required.'
                   : m.orderSource === 'APP_STORE'
-                    ? 'The Xero App Store tool has not reported a payment for this order yet.'
+                    ? 'The migration tool has not reported a payment for this order yet.'
                     : 'No payment has been recorded for this migration.'}
               </p>
             )}
@@ -342,7 +342,7 @@ const MigrationDetailPage: React.FC = () => {
               {m.customer.email && m.customer.name && <Row label="Email" value={m.customer.email} />}
               <Row
                 label="Order source"
-                value={ORDER_SOURCE_LABEL[m.orderSource] ?? 'MigrationHub'}
+                value={orderSourceLabel(m)}
               />
               <Row
                 label="Migration runner"

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ORDER_SOURCE_LABEL,
+  orderSourceLabel,
   type OrderSource,
   adminMigrationsService,
   type AdminMigrationListItem,
@@ -21,6 +22,8 @@ import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
 import { formatProcessing, formatTurnaround } from '@/utils/migrationTime';
+import { DateRangeFilter, type DateSelection } from '@/components/admin/DateRangeFilter';
+import { dashboardQuery, filterParams, readFilter } from '@/utils/dashboardFilter';
 
 const PAGE_SIZE = 20;
 /** The server's cap: high enough to list the whole Operation Team without typing. */
@@ -47,6 +50,16 @@ const MigrationsPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const rawAttention = params.get('attention') ?? '';
   const attention = rawAttention in ATTENTION_LABEL ? (rawAttention as MigrationAttention) : undefined;
+  // Created-date filter, kept in the URL like the tab. The pair has its own control here.
+  const date = readFilter(params);
+  const dateError = dashboardQuery(date).error;
+  const dateKey = new URLSearchParams(filterParams({ ...date, pairId: '' })).toString();
+  const setDate = (next: DateSelection) => {
+    ['range', 'from', 'to'].forEach((key) => params.delete(key));
+    Object.entries(filterParams({ ...next, pairId: '' })).forEach(([key, value]) => params.set(key, value));
+    setSkip(0);
+    setParams(params, { replace: true });
+  };
   const [tab, setTab] = useState<Tab>('all');
   const [skip, setSkip] = useState(0);
   const [source, setSource] = useState<OrderSource | 'all'>('all');
@@ -125,19 +138,31 @@ const MigrationsPage: React.FC = () => {
   }, [pairOptions]);
 
   // Any filter change resets pagination back to the first page.
-  useEffect(() => { setSkip(0); }, [tab, source, debouncedSearch, operator?.value, pair?.value, attention]);
+  useEffect(() => { setSkip(0); }, [tab, source, debouncedSearch, operator?.value, pair?.value, attention, dateKey]);
 
-  const hasFilters = tab !== 'all' || source !== 'all' || !!search || !!operator || !!pair || !!attention;
+  const hasFilters = date.preset !== 'all' || tab !== 'all' || source !== 'all' || !!search || !!operator || !!pair || !!attention;
   const clearFilters = () => { setTab('all'); setSource('all'); setSearch(''); setOperator(null); setPair(null); setParams({}, { replace: true }); };
 
   // Only the latest list request may write state: a slow earlier one must not overwrite newer filters.
   const latestLoad = useRef(0);
   const load = useCallback(async () => {
     const request = ++latestLoad.current;
+    // Built here so "today" is right even if the page was left open past midnight.
+    const { query: range } = dashboardQuery(readFilter(new URLSearchParams(dateKey)));
+    if (!range) {
+      // An unfinished custom range: show nothing rather than rows it doesn't describe.
+      setRows([]);
+      setTotal(0);
+      setError('');
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const res = await adminMigrationsService.list({
+        from: range.from,
+        to: range.to,
         group: tab === 'all' ? undefined : tab,
         orderSource: source === 'all' ? undefined : source,
         search: debouncedSearch || undefined,
@@ -161,7 +186,7 @@ const MigrationsPage: React.FC = () => {
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [tab, source, skip, debouncedSearch, operator, pair?.value, attention]);
+  }, [tab, source, skip, debouncedSearch, operator, pair?.value, attention, dateKey]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -283,6 +308,12 @@ const MigrationsPage: React.FC = () => {
           </div>
         </div>
 
+        <div className="px-5 py-3 border-b border-border flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-text-secondary mr-1">Created</span>
+          <DateRangeFilter value={date} onChange={setDate} label="Created date" />
+          {dateError && <p role="alert" className="text-xs text-red-600">{dateError}</p>}
+        </div>
+
         {/* Table */}
         <div className="admin-scroll">
           <table className="w-full text-sm">
@@ -307,7 +338,7 @@ const MigrationsPage: React.FC = () => {
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={12} className="text-center py-10 text-sm text-text-secondary">
-                    {debouncedSearch
+                    {dateError ? 'Complete the date range to see results' : debouncedSearch
                       ? `No migrations match “${debouncedSearch}”`
                       : hasFilters ? 'No migrations match the selected filters' : 'No migrations to show'}
                   </td>
@@ -347,7 +378,7 @@ const MigrationsPage: React.FC = () => {
                               : 'bg-gray-100 text-text-secondary'
                           }`}
                         >
-                          {ORDER_SOURCE_LABEL[m.orderSource] ?? 'MigrationHub'}
+                          {orderSourceLabel(m)}
                         </span>
                       </td>
                       <td className="px-4 py-3 max-w-[180px]">

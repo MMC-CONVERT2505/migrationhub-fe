@@ -113,6 +113,11 @@ export interface AdminMigrationListItem {
   yearsOverride?: number | null;
   /** Records found in the source; null when no count was reported. */
   dataCount?: { totalRecords: number; categories: Record<string, number> | null } | null;
+  /** Outcome counts the tool sent with its final event; null when it did not report them. */
+  migratedRecords?: number | null;
+  failedRecords?: number | null;
+  /** Fallback from the error log: distinct failed records, and errors not tied to a record. */
+  errorLogFailures?: { records: number; otherErrors: number } | null;
   /** Karbon mirror state — null when the integration has never run for this row. */
   karbonWorkItem: KarbonWorkItemSummary | null;
 }

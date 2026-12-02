@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatElapsed, formatFailedRecords, formatMinutes } from '../migrationTime';
+import { formatDuration, formatElapsed, formatRecords, formatMinutes } from '../migrationTime';
 
 const row = {
   status: 'COMPLETED' as const,
@@ -36,47 +36,62 @@ describe('formatElapsed', () => {
   });
 });
 
-describe('formatFailedRecords', () => {
-  const ran = { status: 'COMPLETED' as const, startedAt: row.startedAt, dataCount: { totalRecords: 4500 } };
+describe('formatRecords', () => {
+  const base = { status: 'COMPLETED' as const, startedAt: row.startedAt, dataCount: { totalRecords: 1250 } };
 
-  it('prefers the counts the tool reported', () => {
-    const view = formatFailedRecords({
-      ...ran,
-      migratedRecords: 4488,
-      failedRecords: 12,
-      errorLogFailures: { records: 30, otherErrors: 0 },
-    });
-    expect(view.text).toBe('12 / 4,500');
-    expect(view.failed).toBe(true);
-    expect(view.title).toMatch(/Reported by the tool: 4,488 migrated, 12 failed/);
+  it('shows migrated / total with the failures flagged', () => {
+    const v = formatRecords({ ...base, migratedRecords: 1238, failedRecords: 12, errorLogFailures: { records: 30, otherErrors: 0 } });
+    expect(v.main).toBe('1,238 / 1,250');
+    expect(v.badge).toMatchObject({ text: '12 failed', tone: 'danger' });
+    expect(v.title).toMatch(/Reported by the tool: 1,238 migrated, 12 failed/);
   });
 
-  it('falls back to the error log when the tool reported nothing', () => {
-    const view = formatFailedRecords({ ...ran, failedRecords: null, errorLogFailures: { records: 3, otherErrors: 0 } });
-    expect(view.text).toBe('3 / 4,500');
-    expect(view.title).toMatch(/From the error log/);
-    expect(formatFailedRecords({ ...ran }).text).toBe('0 / 4,500');
+  it('ticks a run where everything migrated', () => {
+    expect(formatRecords({ ...base, migratedRecords: 1250, failedRecords: 0 }).badge).toMatchObject({ text: '✓ All migrated', tone: 'success' });
+  });
+
+  it('never ticks a run that left records behind without failures', () => {
+    const v = formatRecords({ ...base, migratedRecords: 1200, failedRecords: 0 });
+    expect(v.badge).toMatchObject({ text: '50 not migrated', tone: 'warning' });
+    expect(v.title).toMatch(/50 source records neither migrated nor failed/);
+  });
+
+  it('notes counts above the source total', () => {
+    const v = formatRecords({ ...base, migratedRecords: 1300, failedRecords: 0 });
+    expect(v.badge?.tone).toBe('success');
+    expect(v.title).toMatch(/exceeds the source count by 50/);
+  });
+
+  it('uses migrated + failed as the total when no source count exists', () => {
+    const v = formatRecords({ ...base, dataCount: null, migratedRecords: 90, failedRecords: 10 });
+    expect(v.main).toBe('90 / 100');
+    expect(v.title).toMatch(/No source count/);
+  });
+
+  it('shows the source total alone until the outcome is reported', () => {
+    const v = formatRecords({ ...base, status: 'RUNNING' });
+    expect(v.main).toBe('1,250');
+    expect(v.badge).toBeNull();
+    expect(formatRecords(base).title).toMatch(/hasn't reported how many/);
   });
 
   it('ignores a half-reported outcome', () => {
-    expect(formatFailedRecords({ ...ran, failedRecords: 9, migratedRecords: null }).text).toBe('0 / 4,500');
+    expect(formatRecords({ ...base, migratedRecords: 1250, failedRecords: null }).main).toBe('1,250');
   });
 
-  it('is blank before the run starts', () => {
-    expect(formatFailedRecords({ ...ran, status: 'DRAFT', startedAt: null }).text).toBe('—');
+  it('flags error-log failures as an estimate once the run started', () => {
+    const v = formatRecords({ ...base, status: 'FAILED', errorLogFailures: { records: 3, otherErrors: 1 } });
+    expect(v.badge).toMatchObject({ text: '~3 failed', tone: 'warning' });
+    expect(v.title).toMatch(/estimate/);
+    expect(v.title).toMatch(/1 error not tied to a record/);
+    expect(formatRecords({ ...base, status: 'DRAFT', startedAt: null, errorLogFailures: { records: 3, otherErrors: 0 } }).badge).toBeNull();
   });
 
-  it('derives the total from the outcome when no source count exists', () => {
-    expect(formatFailedRecords({ ...ran, dataCount: null, migratedRecords: 90, failedRecords: 10 }).text).toBe('10 / 100');
-    expect(formatFailedRecords({ ...ran, dataCount: null, errorLogFailures: { records: 3, otherErrors: 0 } }).text).toBe('3 / —');
-  });
-
-  it('explains counts that do not add up', () => {
-    expect(formatFailedRecords({ ...ran, migratedRecords: 4000, failedRecords: 0 }).title).toMatch(/500 source records neither/);
-    expect(formatFailedRecords({ ...ran, migratedRecords: 4600, failedRecords: 0 }).title).toMatch(/exceeds the source count by 100/);
-    expect(formatFailedRecords({ ...ran, dataCount: { totalRecords: 2 }, migratedRecords: 0, failedRecords: 5 }).title)
-      .toMatch(/More failures/);
-    expect(formatFailedRecords({ ...ran, errorLogFailures: { records: 0, otherErrors: 1 } }).title).toMatch(/1 error not tied/);
+  it('is a dash when nothing is counted, and lists categories on hover', () => {
+    expect(formatRecords({ status: 'DRAFT', startedAt: null }).main).toBe('—');
+    expect(formatRecords({ status: 'DRAFT', startedAt: null }).title).toBe('Not counted yet.');
+    expect(formatRecords({ ...base, dataCount: { totalRecords: 5, categories: { invoices: 3, contacts: 2 } } }).title)
+      .toMatch(/invoices: 3\ncontacts: 2/);
   });
 });
 

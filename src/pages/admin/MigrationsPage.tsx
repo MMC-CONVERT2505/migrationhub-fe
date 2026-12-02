@@ -21,9 +21,18 @@ import { karbonPrimaryMeta, karbonSyncMeta } from '@/constants/karbonStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
-import { formatDuration, formatFailedRecords } from '@/utils/migrationTime';
+import { formatDuration, formatRecords, type RecordsTone } from '@/utils/migrationTime';
 
-const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Duration', 'Failed / Total', 'Data count', 'Created', ''];
+const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Duration', 'Records', 'Created', ''];
+const COLUMN_HINT: Record<string, string> = {
+  Duration: 'Migration run time, start to completion',
+  Records: 'Migrated / total records. Hover a cell for details.\n~ = estimated from the error log.',
+};
+const TONE_CLASS: Record<RecordsTone, string> = {
+  danger: 'bg-red-50 text-red-700 ring-red-200',
+  warning: 'bg-amber-50 text-amber-700 ring-amber-200',
+  success: 'bg-green-50 text-green-700 ring-green-200',
+};
 import { DateRangeFilter, type DateSelection } from '@/components/admin/DateRangeFilter';
 import { dashboardQuery, filterParams, readFilter } from '@/utils/dashboardFilter';
 
@@ -324,7 +333,8 @@ const MigrationsPage: React.FC = () => {
                 {COLUMNS.map((h) => (
                   <th
                     key={h}
-                    title={h === 'Duration' ? 'Migration run time, start to completion' : h === 'Failed / Total' ? 'Records that failed to migrate / records found in the source' : undefined} className="text-left px-4 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide whitespace-nowrap">
+                    title={COLUMN_HINT[h]}
+                    className="text-left px-4 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide whitespace-nowrap">
                     {h}
                   </th>
                 ))}
@@ -350,7 +360,7 @@ const MigrationsPage: React.FC = () => {
               ) : (
                 rows.map((m) => {
                   const meta = statusMeta(m.status);
-                  const failed = formatFailedRecords(m);
+                  const records = formatRecords(m);
                   return (
                     <tr key={m.id} className="hover:bg-bg-light/50 transition-colors">
                       <td className="px-4 py-3">
@@ -432,17 +442,24 @@ const MigrationsPage: React.FC = () => {
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
                         {formatDuration(m)}
                       </td>
-                      <td
-                        className={`px-4 py-3 font-mono text-xs whitespace-nowrap ${failed.failed ? 'text-red-600 font-semibold' : 'text-text-secondary'}`}
-                        title={failed.title}
-                      >
-                        {failed.text}
-                      </td>
-                      <td
-                        className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap"
-                        title={Object.entries(m.dataCount?.categories ?? {}).map(([name, n]) => `${name}: ${n.toLocaleString('en-AU')}`).join('\n') || undefined}
-                      >
-                        {m.dataCount ? m.dataCount.totalRecords.toLocaleString('en-AU') : '—'}
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="inline-flex flex-col items-start gap-1 cursor-help" title={records.title}>
+                          <span
+                            className={`font-mono text-xs tabular-nums ${
+                              records.main === '—' ? 'text-text-secondary' : 'font-semibold text-text-primary'
+                            }`}
+                          >
+                            {records.main}
+                          </span>
+                          {records.badge && (
+                            <span
+                              className={`px-1.5 py-px rounded-full text-[10px] font-semibold leading-4 ring-1 ring-inset ${TONE_CLASS[records.badge.tone]}`}
+                              aria-label={records.badge.label}
+                            >
+                              {records.badge.text}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
                         {new Date(m.createdAt).toLocaleString('en-AU', { dateStyle: 'short', timeStyle: 'short' })}

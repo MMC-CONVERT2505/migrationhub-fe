@@ -21,7 +21,9 @@ import { karbonPrimaryMeta, karbonSyncMeta } from '@/constants/karbonStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
-import { formatProcessing, formatTurnaround } from '@/utils/migrationTime';
+import { formatDuration, formatFailedRecords } from '@/utils/migrationTime';
+
+const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Duration', 'Failed / Total', 'Data count', 'Created', ''];
 import { DateRangeFilter, type DateSelection } from '@/components/admin/DateRangeFilter';
 import { dashboardQuery, filterParams, readFilter } from '@/utils/dashboardFilter';
 
@@ -319,8 +321,10 @@ const MigrationsPage: React.FC = () => {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border">
-                {['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Turnaround', 'Processing', 'Data count', 'Created', ''].map((h) => (
-                  <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide whitespace-nowrap">
+                {COLUMNS.map((h) => (
+                  <th
+                    key={h}
+                    title={h === 'Duration' ? 'Migration run time, start to completion' : h === 'Failed / Total' ? 'Records that failed to migrate / records found in the source' : undefined} className="text-left px-4 py-3 text-xs font-semibold text-text-secondary uppercase tracking-wide whitespace-nowrap">
                     {h}
                   </th>
                 ))}
@@ -330,14 +334,14 @@ const MigrationsPage: React.FC = () => {
               {loading ? (
                 Array(6).fill(null).map((_, i) => (
                   <tr key={i}>
-                    {Array(12).fill(null).map((__, j) => (
+                    {COLUMNS.map((__, j) => (
                       <td key={j} className="px-4 py-3"><div className="h-3 bg-bg-lighter rounded animate-pulse w-20" /></td>
                     ))}
                   </tr>
                 ))
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="text-center py-10 text-sm text-text-secondary">
+                  <td colSpan={COLUMNS.length} className="text-center py-10 text-sm text-text-secondary">
                     {dateError ? 'Complete the date range to see results' : debouncedSearch
                       ? `No migrations match “${debouncedSearch}”`
                       : hasFilters ? 'No migrations match the selected filters' : 'No migrations to show'}
@@ -346,6 +350,7 @@ const MigrationsPage: React.FC = () => {
               ) : (
                 rows.map((m) => {
                   const meta = statusMeta(m.status);
+                  const failed = formatFailedRecords(m);
                   return (
                     <tr key={m.id} className="hover:bg-bg-light/50 transition-colors">
                       <td className="px-4 py-3">
@@ -425,10 +430,13 @@ const MigrationsPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
-                        {formatTurnaround(m)}
+                        {formatDuration(m)}
                       </td>
-                      <td className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap">
-                        {formatProcessing(m)}
+                      <td
+                        className={`px-4 py-3 font-mono text-xs whitespace-nowrap ${failed.failed ? 'text-red-600 font-semibold' : 'text-text-secondary'}`}
+                        title={failed.title}
+                      >
+                        {failed.text}
                       </td>
                       <td
                         className="px-4 py-3 font-mono text-xs text-text-secondary whitespace-nowrap"

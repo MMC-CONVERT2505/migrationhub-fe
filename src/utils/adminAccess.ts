@@ -22,6 +22,7 @@ const PATH_PERMISSION: Record<string, string> = {
   '/admin/contacts': 'admin.read',
   '/admin/inquiries': 'admin.read',
   '/admin/faqs': 'faq.read',
+  '/admin/use-cases': 'use-case.read',
   // Any one of these opens Settings; each tool below still needs its own.
   '/admin/settings': 'migration-cleaner.read|help-request-cleaner.read',
   '/admin/settings/migration-cleaner': 'migration-cleaner.read',

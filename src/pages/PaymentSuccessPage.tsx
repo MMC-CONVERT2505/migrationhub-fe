@@ -106,7 +106,8 @@ const PaymentSuccessPage: React.FC = () => {
     };
   });
   const { pair, plan } = snap;
-  const { isOperationTeam } = useOperationTeamMember();
+  const { isOperationTeam, canSkipPayment } = useOperationTeamMember();
+  const unbilled = isOperationTeam && canSkipPayment;
   // Snapshot localStorage pending-migration once too — it survives the Razorpay redirect.
   const [pending] = useState(readPendingMigration);
   // Extra historical years chosen on the plan page (null = the plan's own coverage). What the customer
@@ -116,9 +117,9 @@ const PaymentSuccessPage: React.FC = () => {
   // lost mid-flow) is not dropped silently: creation is stopped with a message instead (see triggerCreate).
   const customRange = effectiveDateRange(snap.selectedDateRange, isOperationTeam);
   const rangeNotAllowed = !isOperationTeam && isValidDateRange(snap.selectedDateRange);
-  const years = customRange ? null : effectiveYears(plan, (pending?.planId === plan?.id ? pending?.years : undefined) ?? snap.selectedYears, isOperationTeam);
+  const years = customRange ? null : effectiveYears(plan, (pending?.planId === plan?.id ? pending?.years : undefined) ?? snap.selectedYears, unbilled);
   const extendedYears = years != null && planYears != null && years > planYears ? years : null;
-  const extension = customRange ? 0 : extensionCost(plan, years, isOperationTeam);
+  const extension = customRange ? 0 : extensionCost(plan, years, unbilled);
   // Financial-year-end is persisted in the store (sessionStorage) so it survives
   // the Razorpay redirect; snapshot it once for the page lifecycle.
   const financialYearEnd = snap.inquiry?.financialYearEnd ?? null;

@@ -10,7 +10,7 @@ import { useAppStore } from '@/store/appStore';
 import { canonicalSlug, skipsPlanStep } from '@/constants/dedicatedFlow';
 import { decodeJwt, useAuthStore, useSession } from '@/store/authStore';
 import { usersService } from '@/api/users';
-import { OP_TEAM_ROLE, roleNames } from '@/hooks/useIsOperationTeam';
+import { OP_TEAM_ROLE, roleNames, useOperationTeamMember } from '@/hooks/useIsOperationTeam';
 import { isPhoneRequiredRejection, operatorClaimIsStale } from '@/utils/sessionCheck';
 import { useDedicatedBackTrap } from '@/hooks/useDedicatedBackTrap';
 import { inquiryMigrationsService } from '@/api/inquiryMigrations';
@@ -256,11 +256,13 @@ const MigrationInfoPage: React.FC = () => {
 
   // Hooks stay above the early return below. A free selection stays free only while the customer's
   // extra historical years cost nothing; the Operation Team is never charged.
-  const { plan, isFree, isOperationTeam } = useCheckoutSelection();
+  const { plan, isFree } = useCheckoutSelection();
+  // Whose email is fixed to the shared inbox is a role permission, not the Operation Team role itself.
+  const { fixedEmail } = useOperationTeamMember();
   const operatorSkipsPayment = usePaymentSkipped(selectedPair?.isFree ?? false, plan);
   // Operation Team on QBO → Xero must still give a phone; on every other pair the box stays locked as before.
-  const opPhoneRequired = isOperationTeam && operatorPhoneRequired(selectedPair);
-  const phoneLocked = isOperationTeam && !opPhoneRequired;
+  const opPhoneRequired = fixedEmail && operatorPhoneRequired(selectedPair);
+  const phoneLocked = fixedEmail && !opPhoneRequired;
 
   const isQboToMyob =
     selectedPair?.src?.toLowerCase() === 'qbo' && selectedPair?.dst?.toLowerCase() === 'myob';
@@ -468,7 +470,7 @@ const MigrationInfoPage: React.FC = () => {
   const validate = (): FieldErr[] => {
     const e: FieldErr[] = [];
     if (!form.name.trim()) e.push({ field: 'name', message: 'Name is required.' });
-    e.push(...contactErrors({ isOperator: isOperationTeam, operatorPhoneRequired: opPhoneRequired, email: form.email, phone: form.phone }));
+    e.push(...contactErrors({ isOperator: fixedEmail, operatorPhoneRequired: opPhoneRequired, email: form.email, phone: form.phone }));
     if (!form.entityName.trim()) e.push({ field: 'entityName', message: 'Entity name is required.' });
     if (asksTrackingInventory && form.trackingInventory === null) e.push({ field: 'trackingInventory', message: 'Please tell us whether this file uses tracking inventory.' });
     return e;
@@ -494,7 +496,7 @@ const MigrationInfoPage: React.FC = () => {
     setSubmitting(true);
     // Dial code + national number, still one `phone` string on the wire.
     const contact = contactForSubmit(
-      { isOperator: isOperationTeam, operatorPhoneRequired: opPhoneRequired, email: form.email, phone: form.phone, dialCode: form.dialCode },
+      { isOperator: fixedEmail, operatorPhoneRequired: opPhoneRequired, email: form.email, phone: form.phone, dialCode: form.dialCode },
       toNationalNumber,
     );
     const trackingInventory = asksTrackingInventory ? (form.trackingInventory ?? undefined) : undefined;
@@ -575,7 +577,7 @@ const MigrationInfoPage: React.FC = () => {
    *  the server does not see this sign-in as the team, so re-check it rather than leave a locked field and a dead end. */
   const failSubmit = async (err: unknown) => {
     const generic = err instanceof ApiError ? err.message : 'Could not save your details. Please try again.';
-    if (!(isOperationTeam && !opPhoneRequired && err instanceof ApiError && isPhoneRequiredRejection(err.statusCode, err.message))) {
+    if (!(fixedEmail && !opPhoneRequired && err instanceof ApiError && isPhoneRequiredRejection(err.statusCode, err.message))) {
       setGlobalError(generic);
       return;
     }
@@ -632,11 +634,11 @@ const MigrationInfoPage: React.FC = () => {
               />
               <InputField
                 label="Email" id="email" type="email" required
-                value={isOperationTeam ? OP_TEAM_INQUIRY_EMAIL : form.email}
+                value={fixedEmail ? OP_TEAM_INQUIRY_EMAIL : form.email}
                 onChange={(e) => set('email', e.target.value)} onBlur={() => validateOnBlur('email')}
                 placeholder="john.doe@example.com" error={fieldError('email')}
-                readOnly={isOperationTeam} disabled={isOperationTeam}
-                hint={isOperationTeam ? 'Operation Team orders always use the shared team inbox.' : undefined}
+                readOnly={fixedEmail} disabled={fixedEmail}
+                hint={fixedEmail ? 'This account always uses the shared team inbox.' : undefined}
               />
             </div>
 

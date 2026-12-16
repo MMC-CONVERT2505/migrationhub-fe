@@ -1,17 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ORDER_SOURCE_LABEL,
   orderSourceLabel,
-  type OrderSource,
   adminMigrationsService,
   type AdminMigrationListItem,
-  type MigrationStatusGroup,
   type OperatorOption,
   type PairOption,
   ATTENTION_LABEL,
-  type MigrationAttention,
   runnerRoleLabel,
   isNamedRunner,
 } from '@/api/adminMigrations';
@@ -21,6 +18,7 @@ import { karbonPrimaryMeta, karbonSyncMeta } from '@/constants/karbonStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
+import { PAGE_SIZE, pageForSkip, patchListParams, readListFilters, type ListPatch, type MigrationTab } from '@/utils/migrationListFilters';
 import { formatDuration, formatRecords, type RecordsTone } from '@/utils/migrationTime';
 
 const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Duration', 'Records', 'Created', ''];
@@ -36,12 +34,10 @@ const TONE_CLASS: Record<RecordsTone, string> = {
 import { DateRangeFilter, type DateSelection } from '@/components/admin/DateRangeFilter';
 import { dashboardQuery, filterParams, readFilter } from '@/utils/dashboardFilter';
 
-const PAGE_SIZE = 20;
 /** The server's cap: high enough to list the whole Operation Team without typing. */
 const OPERATOR_LIMIT = 200;
 
-type Tab = 'all' | MigrationStatusGroup;
-const TABS: { key: Tab; label: string }[] = [
+const TABS: { key: MigrationTab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
   { key: 'completed', label: 'Completed' },
@@ -57,33 +53,52 @@ const pairToOption = (p: PairOption): SelectOption => ({
 
 const MigrationsPage: React.FC = () => {
   const navigate = useNavigate();
-  // The dashboard links here with ?attention= and ?pair=. The URL stays the source of truth for attention.
+  const location = useLocation();
+  // The URL is the single source of truth for every filter and the page, so the list survives a
+  // visit to a migration's details (browser Back or the page's own back link), a refresh and a shared link.
   const [params, setParams] = useSearchParams();
-  const rawAttention = params.get('attention') ?? '';
-  const attention = rawAttention in ATTENTION_LABEL ? (rawAttention as MigrationAttention) : undefined;
-  // Created-date filter, kept in the URL like the tab. The pair has its own control here.
+  const filters = readListFilters(params);
+  const { tab, source, attention, skip, search: urlSearch } = filters;
+  const update = useCallback(
+    (patch: ListPatch) => setParams((prev) => patchListParams(prev, patch), { replace: true }),
+    [setParams],
+  );
+  // Created-date filter, kept in the URL like the rest. The pair has its own control here.
   const date = readFilter(params);
   const dateError = dashboardQuery(date).error;
   const dateKey = new URLSearchParams(filterParams({ ...date, pairId: '' })).toString();
   const setDate = (next: DateSelection) => {
-    ['range', 'from', 'to'].forEach((key) => params.delete(key));
-    Object.entries(filterParams({ ...next, pairId: '' })).forEach(([key, value]) => params.set(key, value));
-    setSkip(0);
-    setParams(params, { replace: true });
+    setParams((prev) => {
+      const out = patchListParams(prev, {});
+      ['range', 'from', 'to'].forEach((key) => out.delete(key));
+      Object.entries(filterParams({ ...next, pairId: '' })).forEach(([key, value]) => out.set(key, value));
+      return out;
+    }, { replace: true });
   };
-  const [tab, setTab] = useState<Tab>('all');
-  const [skip, setSkip] = useState(0);
-  const [source, setSource] = useState<OrderSource | 'all'>('all');
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
 
-  // Runner (Operation Team member) and pair filters. The picked option is stored whole so the
-  // control still names it after the option lists change under a new search.
-  const [operator, setOperator] = useState<SelectOption | null>(null);
-  const [pair, setPair] = useState<SelectOption | null>(() => {
-    const id = params.get('pair');
-    return id ? { value: id, label: 'Selected pair' } : null;
-  });
+  // The box keeps what is typed; the URL gets it after a pause, so each keystroke is not a request.
+  const [search, setSearch] = useState(urlSearch);
+  const lastWritten = useRef(urlSearch);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const next = search.trim();
+      if (next === lastWritten.current) return;
+      lastWritten.current = next;
+      update({ q: next });
+    }, 350);
+    return () => clearTimeout(t);
+  }, [search, update]);
+  // Browser Back/Forward or a link changed the URL under the box: follow it, but never fight typing.
+  useEffect(() => {
+    if (urlSearch === lastWritten.current) return;
+    lastWritten.current = urlSearch;
+    setSearch(urlSearch);
+  }, [urlSearch]);
+
+  // Runner (Operation Team member) and pair: the URL holds the id; the option supplies the label.
+  // A picked option is remembered so the control still names it after the option lists change.
+  const [picked, setPicked] = useState<Record<string, SelectOption>>({});
+  const remember = (o: SelectOption | null) => { if (o) setPicked((prev) => ({ ...prev, [o.value]: o })); };
   const [operatorQuery, setOperatorQuery] = useState('');
   const [debouncedOperatorQuery, setDebouncedOperatorQuery] = useState('');
   const [operatorOptions, setOperatorOptions] = useState<SelectOption[]>([]);
@@ -94,17 +109,17 @@ const MigrationsPage: React.FC = () => {
   const [pairsLoading, setPairsLoading] = useState(true);
   const [pairsError, setPairsError] = useState('');
   const [pairsReload, setPairsReload] = useState(0);
+  const operator = filters.runnerId
+    ? operatorOptions.find((o) => o.value === filters.runnerId) ?? picked[filters.runnerId] ?? { value: filters.runnerId, label: `Runner #${filters.runnerId}` }
+    : null;
+  const pair = filters.pairId
+    ? pairOptions.find((o) => o.value === filters.pairId) ?? picked[filters.pairId] ?? { value: filters.pairId, label: 'Selected pair' }
+    : null;
 
   const [rows, setRows] = useState<AdminMigrationListItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  // Debounce the search box so we don't fire a request on every keystroke.
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(search.trim()), 350);
-    return () => clearTimeout(t);
-  }, [search]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedOperatorQuery(operatorQuery.trim()), 300);
@@ -143,16 +158,8 @@ const MigrationsPage: React.FC = () => {
     return () => ctrl.abort();
   }, [pairsReload]);
 
-  // A pair that arrived in the URL gets its real name once the options load.
-  useEffect(() => {
-    setPair((p) => (p && pairOptions.find((o) => o.value === p.value)) || p);
-  }, [pairOptions]);
-
-  // Any filter change resets pagination back to the first page.
-  useEffect(() => { setSkip(0); }, [tab, source, debouncedSearch, operator?.value, pair?.value, attention, dateKey]);
-
-  const hasFilters = date.preset !== 'all' || tab !== 'all' || source !== 'all' || !!search || !!operator || !!pair || !!attention;
-  const clearFilters = () => { setTab('all'); setSource('all'); setSearch(''); setOperator(null); setPair(null); setParams({}, { replace: true }); };
+  const hasFilters = date.preset !== 'all' || tab !== 'all' || source !== 'all' || !!urlSearch || !!search || !!operator || !!pair || !!attention;
+  const clearFilters = () => { lastWritten.current = ''; setSearch(''); setParams({}, { replace: true }); };
 
   // Only the latest list request may write state: a slow earlier one must not overwrite newer filters.
   const latestLoad = useRef(0);
@@ -176,9 +183,9 @@ const MigrationsPage: React.FC = () => {
         to: range.to,
         group: tab === 'all' ? undefined : tab,
         orderSource: source === 'all' ? undefined : source,
-        search: debouncedSearch || undefined,
-        operatorId: operator ? Number(operator.value) : undefined,
-        migrationPairId: pair?.value,
+        search: urlSearch || undefined,
+        operatorId: filters.runnerId ? Number(filters.runnerId) : undefined,
+        migrationPairId: filters.pairId,
         attention,
         skip,
         take: PAGE_SIZE,
@@ -188,7 +195,7 @@ const MigrationsPage: React.FC = () => {
       setTotal(res.total);
       // The list can shrink under us: never sit on a page past the end.
       const safeSkip = clampSkip(skip, res.total, PAGE_SIZE);
-      if (safeSkip !== skip) setSkip(safeSkip);
+      if (safeSkip !== skip) update({ page: pageForSkip(safeSkip) });
     } catch (err) {
       if (request !== latestLoad.current) return;
       setRows([]);
@@ -197,7 +204,7 @@ const MigrationsPage: React.FC = () => {
     } finally {
       if (request === latestLoad.current) setLoading(false);
     }
-  }, [tab, source, skip, debouncedSearch, operator, pair?.value, attention, dateKey]);
+  }, [tab, source, skip, urlSearch, filters.runnerId, filters.pairId, attention, dateKey, update]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -233,7 +240,7 @@ const MigrationsPage: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2">
             {attention && (
               <button
-                onClick={() => { params.delete('attention'); setParams(params, { replace: true }); }}
+                onClick={() => update({ attention: undefined })}
                 aria-label={`Remove filter: ${ATTENTION_LABEL[attention]}`}
                 className="px-3 py-1 text-xs font-semibold rounded-full bg-amber-100 text-amber-800 hover:bg-amber-200 transition-colors"
               >
@@ -269,7 +276,7 @@ const MigrationsPage: React.FC = () => {
               searchPlaceholder="Search name or email"
               options={operatorOptions}
               selected={operator}
-              onSelect={setOperator}
+              onSelect={(o) => { remember(o); update({ runner: o?.value }); }}
               onSearch={setOperatorQuery}
               // Also "loading" while the typed text has not been sent yet: the listed names are still the old ones.
               loading={operatorsLoading || operatorQuery.trim() !== debouncedOperatorQuery}
@@ -283,14 +290,14 @@ const MigrationsPage: React.FC = () => {
               searchPlaceholder="Search pair"
               options={pairOptions}
               selected={pair}
-              onSelect={setPair}
+              onSelect={(o) => { remember(o); update({ pair: o?.value }); }}
               loading={pairsLoading}
               error={pairsError}
               onRetry={() => setPairsReload((n) => n + 1)}
             />
             <select
               value={source}
-              onChange={(e) => setSource(e.target.value as OrderSource | 'all')}
+              onChange={(e) => update({ source: e.target.value })}
               aria-label="Filter by order source"
               className="px-2.5 py-1.5 text-xs rounded-lg border border-border bg-white text-text-primary focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             >
@@ -301,7 +308,7 @@ const MigrationsPage: React.FC = () => {
             {TABS.map((t) => (
               <button
                 key={t.key}
-                onClick={() => setTab(t.key)}
+                onClick={() => update({ tab: t.key })}
                 className={`px-3 py-1 text-xs font-semibold rounded-full transition-colors ${
                   tab === t.key
                     ? 'bg-blue-600 text-white'
@@ -352,8 +359,8 @@ const MigrationsPage: React.FC = () => {
               ) : rows.length === 0 ? (
                 <tr>
                   <td colSpan={COLUMNS.length} className="text-center py-10 text-sm text-text-secondary">
-                    {dateError ? 'Complete the date range to see results' : debouncedSearch
-                      ? `No migrations match “${debouncedSearch}”`
+                    {dateError ? 'Complete the date range to see results' : urlSearch
+                      ? `No migrations match “${urlSearch}”`
                       : hasFilters ? 'No migrations match the selected filters' : 'No migrations to show'}
                   </td>
                 </tr>
@@ -466,7 +473,7 @@ const MigrationsPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-3 text-right">
                         <button
-                          onClick={() => navigate(`/admin/migrations/${m.id}`)}
+                          onClick={() => navigate(`/admin/migrations/${m.id}`, { state: { from: location.search } })}
                           className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-border-medium transition-colors"
                         >
                           View
@@ -482,7 +489,7 @@ const MigrationsPage: React.FC = () => {
 
         {/* Rounds the footer's background to match the card. */}
         <div className="overflow-hidden rounded-b-xl">
-          <Pagination skip={skip} size={PAGE_SIZE} total={total} noun="migrations" disabled={loading} onSkipChange={setSkip} />
+          <Pagination skip={skip} size={PAGE_SIZE} total={total} noun="migrations" disabled={loading} onSkipChange={(next) => update({ page: pageForSkip(next) })} />
         </div>
       </div>
     </motion.div>

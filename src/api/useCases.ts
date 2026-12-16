@@ -39,6 +39,9 @@ export interface UseCase {
   isCritical: boolean;
   deletedAt: string | null;
   updatedAt: string;
+  /** How often migration tools have reported this case, with the latest few reports. */
+  _count?: { reports: number };
+  reports?: { id: string; migrationId: string | null; isError: boolean; errorMessage: string | null; createdAt: string }[];
 }
 
 export type UseCaseModuleDetail = UseCaseModule & { useCases: UseCase[] };

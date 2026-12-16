@@ -51,6 +51,55 @@ type Dialog =
   | { kind: 'delete-module' }
   | null;
 
+/** The pairs a universal case lives in (each with its own status), and a way to give another pair its own row. */
+const UniversalPairs: React.FC<{ useCase: UseCase; pairs: UseCasePair[]; canWrite: boolean; onChanged: () => void }> = ({ useCase, pairs, canWrite, onChanged }) => {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof useCasesService.universalRows>> | null>(null);
+  const [target, setTarget] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const loadRows = () => useCasesService.universalRows(useCase.id).then(setRows).catch((e) => setErr(message(e, 'Could not load the pairs.')));
+  const free = pairs.filter((p) => !rows?.some((r) => r.pairId === p.id));
+  const adopt = async () => {
+    if (!target || busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      await useCasesService.adopt(useCase.id, target);
+      setTarget('');
+      await loadRows();
+      onChanged();
+    } catch (e) {
+      setErr(message(e, 'Could not add to that pair.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="mt-2 text-xs text-text-secondary" onToggle={(e) => (e.currentTarget as HTMLDetailsElement).open && !rows && void loadRows()}>
+      <summary className="cursor-pointer font-semibold text-indigo-700">Universal: pairs using this case</summary>
+      {rows && (
+        <ul className="mt-1 space-y-0.5">
+          {rows.map((r) => (
+            <li key={r.id}>{r.pair} · {r.module} · <span className="font-semibold">{r.status}</span></li>
+          ))}
+        </ul>
+      )}
+      {canWrite && rows && free.length > 0 && (
+        <div className="mt-2 flex items-center gap-2">
+          <select aria-label="Pair to add" value={target} onChange={(e) => setTarget(e.target.value)} className="px-2 py-1 border border-border rounded-lg bg-white text-xs">
+            <option value="">Add to another pair…</option>
+            {free.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+          </select>
+          <button type="button" disabled={!target || busy} onClick={adopt} className="px-2.5 py-1 font-semibold rounded-lg border border-border bg-white hover:bg-bg-light disabled:opacity-50">
+            {busy ? 'Adding…' : 'Add'}
+          </button>
+        </div>
+      )}
+      {err && <p role="alert" className="mt-1 text-red-600">{err}</p>}
+    </details>
+  );
+};
+
 const UseCasesPage: React.FC = () => {
   const { can } = usePermissions();
   const canWrite = can('use-case.write');
@@ -73,6 +122,7 @@ const UseCasesPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [criticalOnly, setCriticalOnly] = useState(false);
+  const [kindFilter, setKindFilter] = useState<'' | 'Data' | 'Tech' | 'Universal'>('');
   const [showDeleted, setShowDeleted] = useState(false);
 
   // Only the newest request may fill the panel: fast clicking must not show an older module.
@@ -183,12 +233,13 @@ const UseCasesPage: React.FC = () => {
       (c) =>
         (!statusFilter || c.status === statusFilter) &&
         (!criticalOnly || c.isCritical) &&
+        (!kindFilter || (kindFilter === 'Universal' ? !!c.isUniversal : c.errorType === kindFilter)) &&
         (!q || [c.reference, c.scenario, c.solution, c.exampleRef, c.comments].join(' ').toLowerCase().includes(q)),
     );
     const grouped = new Map<string, UseCase[]>();
     rows.forEach((c) => grouped.set(c.section ?? '', [...(grouped.get(c.section ?? '') ?? []), c]));
     return [...grouped.entries()];
-  }, [detail, search, statusFilter, criticalOnly]);
+  }, [detail, search, statusFilter, criticalOnly, kindFilter]);
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
@@ -304,6 +355,17 @@ const UseCasesPage: React.FC = () => {
                   <div className="flex-1 min-w-[12rem]">
                     <input className={fieldClass} placeholder="Search use cases" aria-label="Search use cases" value={search} onChange={(e) => setSearch(e.target.value)} />
                   </div>
+                  <select
+                    aria-label="Filter by error kind"
+                    value={kindFilter}
+                    onChange={(e) => setKindFilter(e.target.value as typeof kindFilter)}
+                    className="px-2 py-1.5 border border-border rounded-lg bg-white text-sm text-text-secondary"
+                  >
+                    <option value="">All kinds</option>
+                    <option value="Data">Data errors</option>
+                    <option value="Tech">Tech errors</option>
+                    <option value="Universal">Universal</option>
+                  </select>
                   <label className="flex items-center gap-1.5 text-sm text-text-secondary">
                     <input type="checkbox" checked={criticalOnly} onChange={(e) => setCriticalOnly(e.target.checked)} /> Critical only
                   </label>
@@ -331,6 +393,15 @@ const UseCasesPage: React.FC = () => {
                         </p>
                         {c.isCritical && <span className="shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700">Critical</span>}
                       </div>
+                      {(c.errorType || c.isUniversal || c.functionId || c.fieldPath) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                          {c.errorType && <span className={`px-2 py-0.5 rounded-full font-semibold ${c.errorType === 'Data' ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-700'}`}>{c.errorType} error</span>}
+                          {c.isUniversal && <span className="px-2 py-0.5 rounded-full font-semibold bg-indigo-50 text-indigo-700">Universal</span>}
+                          {c.functionId && <span className="px-2 py-0.5 rounded-full bg-bg-light font-mono text-text-secondary">{c.functionId}</span>}
+                          {c.fieldPath && <span className="px-2 py-0.5 rounded-full bg-blue-50 font-mono text-blue-700">{c.fieldPath}</span>}
+                        </div>
+                      )}
+                      {c.isUniversal && !c.deletedAt && <UniversalPairs useCase={c} pairs={pairs} canWrite={canWrite} onChanged={() => void load()} />}
                       {c.solution && <p className="mt-2 text-sm text-text-secondary break-words"><span className="font-semibold">Solution: </span>{c.solution}</p>}
                       {c.exampleRef && <p className="mt-1 text-xs text-text-secondary break-words">Examples: {c.exampleRef}</p>}
                       {c.comments && <p className="mt-1 text-xs text-text-secondary break-words">Comments: {c.comments}</p>}

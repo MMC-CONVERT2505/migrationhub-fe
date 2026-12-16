@@ -35,13 +35,6 @@ const EVENT_LABELS: Record<string, string> = {
   MIGRATION_CANCELLED:          'Migration cancelled',
 };
 
-const LOG_LEVEL_STYLES: Record<string, string> = {
-  SUCCESS: 'bg-green-50 text-green-700',
-  INFO:    'bg-blue-50 text-blue-700',
-  WARNING: 'bg-yellow-50 text-yellow-700',
-  FAILED:  'bg-red-50 text-red-700',
-};
-
 const PAYMENT_STATUS_META: Record<PaymentStatus, { label: string; className: string }> = {
   Success: { label: 'Paid', className: 'bg-green-50 text-green-700' },
   Pending: { label: 'Pending', className: 'bg-amber-50 text-amber-700' },
@@ -207,35 +200,6 @@ const MigrationDetailPage: React.FC = () => {
                   })}
                 </ol>
               </details>
-            )}
-          </section>
-
-          {/* Logs */}
-          <section className="bg-white border border-border rounded-xl shadow-card overflow-hidden">
-            <div className="px-5 py-4 border-b border-border bg-bg-light flex items-center justify-between">
-              <h3 className="text-sm font-bold text-text-primary">Logs</h3>
-              <span className="text-xs text-text-secondary">{m.logs.length} entries</span>
-            </div>
-            {m.logs.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-text-secondary">No logs recorded yet.</p>
-            ) : (
-              <ul className="divide-y divide-border max-h-[460px] overflow-y-auto">
-                {m.logs.map((log) => (
-                  <li key={log.id} className="px-5 py-3 flex items-start gap-3">
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide flex-shrink-0 ${LOG_LEVEL_STYLES[log.level] ?? 'bg-bg-light text-text-secondary'}`}>
-                      {log.level}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm text-text-primary break-words">{log.message}</p>
-                      <p className="text-xs text-text-secondary mt-0.5">
-                        {[log.service, log.category].filter(Boolean).join(' · ')}
-                        {(log.service || log.category) ? ' · ' : ''}
-                        {fmt(log.createdAt)}
-                      </p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
             )}
           </section>
         </div>

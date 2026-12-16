@@ -9,7 +9,9 @@ import {
 } from '@/api/adminErrorLogs';
 import { ApiError } from '@/api/client';
 import { groupByModule, worstSeverity } from '@/utils/errorLogs';
+import { AddToUseCaseDialog } from './AddToUseCaseDialog';
 import { ErrorEntry } from './ErrorEntry';
+import { UseCaseLinksProvider, functionKey, useUseCaseLinks } from './useCaseLinks';
 import { Badge, Chevron, SEVERITY_META, ago, countLabel, fmt } from './shared';
 
 export interface ErrorLogFilters {
@@ -118,6 +120,34 @@ const FunctionErrors: React.FC<{
   );
 };
 
+/** "+ Add group to use case": opens the dialog, since one click can add many. */
+const GroupAddButton: React.FC<{ functionId: string; errors: number }> = ({ functionId, errors }) => {
+  const useCases = useUseCaseLinks();
+  const [adding, setAdding] = useState(false);
+  if (!useCases) return null;
+  const key = functionKey(functionId);
+  const busy = useCases.busy(key);
+  const msg = useCases.message(key);
+  return (
+    <div className="flex flex-col items-start sm:items-end gap-1">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => setAdding(true)}
+        className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-border bg-white text-text-primary hover:bg-bg-light disabled:opacity-60 whitespace-nowrap"
+      >
+        {busy ? 'Adding…' : '+ Add group to use case'}
+      </button>
+      {adding && <AddToUseCaseDialog target={{ kind: 'group', functionId, errors }} useCases={useCases} onClose={() => setAdding(false)} />}
+      {msg && (
+        <span role={msg.kind === 'error' ? 'alert' : 'status'} className={`text-[11px] max-w-[18rem] ${msg.kind === 'error' ? 'text-red-600' : 'text-text-secondary'}`}>
+          {msg.text}
+        </span>
+      )}
+    </div>
+  );
+};
+
 interface ErrorLogBrowserProps {
   filters: ErrorLogFilters;
   /** Reload when this changes (e.g. after a status change elsewhere on the page). */
@@ -134,13 +164,14 @@ interface ErrorLogBrowserProps {
  * Errors organised the way a developer reads them: module → function (the failing "file") →
  * individual errors. Used by the Error Logs page and by each migration's own page.
  */
-export const ErrorLogBrowser: React.FC<ErrorLogBrowserProps> = ({
+const ErrorLogBrowserInner: React.FC<ErrorLogBrowserProps> = ({
   filters,
   refreshKey = 0,
   hideMigration = false,
   emptyMessage = 'No errors match these filters.',
   nested = false,
 }) => {
+  const useCases = useUseCaseLinks();
   const [functions, setFunctions] = useState<ErrorFunctionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -241,12 +272,12 @@ export const ErrorLogBrowser: React.FC<ErrorLogBrowserProps> = ({
                   const fnOpen = openFunctions.has(f.functionId);
                   const fnSev = worstSeverity(f.severities);
                   return (
-                    <li key={f.functionId}>
+                    <li key={f.functionId} className="relative">
                       <button
                         type="button"
                         aria-expanded={fnOpen}
                         onClick={() => toggle(openFunctions, f.functionId, setOpenFunctions)}
-                        className="w-full pl-8 sm:pl-10 pr-3 sm:pr-4 py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-left hover:bg-bg-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/40"
+                        className={`w-full pl-8 sm:pl-10 pr-3 sm:pr-4 ${useCases ? 'sm:pr-60' : ''} py-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-left hover:bg-bg-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/40`}
                       >
                         <Chevron open={fnOpen} />
                         <span className="text-xs font-mono text-text-primary break-all">{f.functionId}</span>
@@ -256,6 +287,11 @@ export const ErrorLogBrowser: React.FC<ErrorLogBrowserProps> = ({
                           {ago(f.lastErrorAt)}
                         </span>
                       </button>
+                      {useCases && (
+                        <div className="pl-8 sm:pl-0 pb-1.5 sm:pb-0 sm:absolute sm:right-3 sm:top-1.5">
+                          <GroupAddButton functionId={f.functionId} errors={f.errors} />
+                        </div>
+                      )}
                       {fnOpen && (
                         <FunctionErrors functionId={f.functionId} filters={stable} hideMigration={hideMigration} />
                       )}
@@ -270,3 +306,10 @@ export const ErrorLogBrowser: React.FC<ErrorLogBrowserProps> = ({
     </div>
   );
 };
+
+/** Adds the "add to use case" actions when the list is scoped to one migration and the admin may use them. */
+export const ErrorLogBrowser: React.FC<ErrorLogBrowserProps> = (props) => (
+  <UseCaseLinksProvider migrationId={props.filters.migrationId}>
+    <ErrorLogBrowserInner {...props} />
+  </UseCaseLinksProvider>
+);

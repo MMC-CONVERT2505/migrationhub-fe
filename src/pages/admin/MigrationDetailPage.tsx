@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
+import { safeReturnSearch } from '@/utils/migrationListFilters';
 import { motion } from 'framer-motion';
 import {
   orderSourceLabel,
@@ -53,6 +54,9 @@ const fmt = (d?: string | null) =>
 
 const MigrationDetailPage: React.FC = () => {
   const { id = '' } = useParams();
+  // The list's filters travel in navigation state, so the back link returns to the same view.
+  const location = useLocation();
+  const backTo = `/admin/migrations${safeReturnSearch((location.state as { from?: unknown } | null)?.from)}`;
   const [m, setM] = useState<AdminMigrationDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -109,7 +113,7 @@ const MigrationDetailPage: React.FC = () => {
   if (error || !m) {
     return (
       <div>
-        <Link to="/admin/migrations" className="text-sm text-blue-600 hover:underline">← Back to migrations</Link>
+        <Link to={backTo} className="text-sm text-blue-600 hover:underline">← Back to migrations</Link>
         <div role="alert" className="mt-4 px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
           {error || 'Migration not found.'}
         </div>
@@ -123,7 +127,7 @@ const MigrationDetailPage: React.FC = () => {
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
       {/* Header */}
-      <Link to="/admin/migrations" className="text-sm text-blue-600 hover:underline">← Back to migrations</Link>
+      <Link to={backTo} className="text-sm text-blue-600 hover:underline">← Back to migrations</Link>
       <div className="mt-3 mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-3">

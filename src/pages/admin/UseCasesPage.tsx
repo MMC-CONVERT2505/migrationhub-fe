@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ApiError } from '@/api/client';
 import {
@@ -334,6 +334,27 @@ const UseCasesPage: React.FC = () => {
                       {c.solution && <p className="mt-2 text-sm text-text-secondary break-words"><span className="font-semibold">Solution: </span>{c.solution}</p>}
                       {c.exampleRef && <p className="mt-1 text-xs text-text-secondary break-words">Examples: {c.exampleRef}</p>}
                       {c.comments && <p className="mt-1 text-xs text-text-secondary break-words">Comments: {c.comments}</p>}
+                      {!!c._count?.reports && (
+                        <details className="mt-2 text-xs text-text-secondary">
+                          <summary className="cursor-pointer font-semibold text-blue-700">
+                            Reported by tool {c._count.reports} {c._count.reports === 1 ? 'time' : 'times'}
+                          </summary>
+                          <ul className="mt-1 space-y-1">
+                            {c.reports?.map((r) => (
+                              <li key={r.id} className="break-words">
+                                {new Date(r.createdAt).toLocaleString()}
+                                {r.migrationId && (
+                                  <>
+                                    {' · '}
+                                    <Link className="underline" to={`/admin/migrations/${r.migrationId}`}>Migration {r.migrationId}</Link>
+                                  </>
+                                )}
+                                {r.errorMessage && <span className={`block ${r.isError ? 'text-red-700' : ''}`}>{r.errorMessage}</span>}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                       <div className="flex flex-wrap items-center gap-2 mt-3">
                         {canWrite && !c.deletedAt ? (
                           <select

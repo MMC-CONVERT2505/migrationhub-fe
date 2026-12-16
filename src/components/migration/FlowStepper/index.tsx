@@ -13,9 +13,9 @@ interface FlowStepperProps {
 /** Prepare → Pay → Connect → Migrate progress (Prepare → Connect → Migrate when free). A labelled ordered list, with the
  *  current step flagged via aria-current so screen readers announce position and state. */
 export const FlowStepper: React.FC<FlowStepperProps> = ({ page, className, free }) => {
-  // Free covers a free plan whose extra years (if any) cost nothing; Operation Team members are never charged.
+  // Free covers a free plan whose extra years (if any) cost nothing; a role that skips payment is never charged.
   const checkout = useCheckoutSelection();
-  const isFree = free ?? (checkout.isFree || checkout.isOperationTeam);
+  const isFree = free ?? (checkout.isFree || checkout.canSkipPayment);
   const steps = flowSteps(isFree);
   const current = flowStepNumber(page, isFree);
 

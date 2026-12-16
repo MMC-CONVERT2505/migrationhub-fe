@@ -40,7 +40,8 @@ const MigrationPlanPage: React.FC = () => {
   const setSelectedYears = useAppStore((s) => s.setSelectedYears);
   const selectedDateRange = useAppStore((s) => s.selectedDateRange);
   const setSelectedDateRange = useAppStore((s) => s.setSelectedDateRange);
-  const { isOperationTeam } = useOperationTeamMember();
+  const { isOperationTeam, canSkipPayment } = useOperationTeamMember();
+  const unbilled = isOperationTeam && canSkipPayment;
   const [rangeAttempted, setRangeAttempted] = useState(false);
 
   // An exact period is the Operation Team's alone: one left over from an earlier session never reaches a customer's order.
@@ -110,9 +111,9 @@ const MigrationPlanPage: React.FC = () => {
 
   const needsPlan = planRequired(selectedPair);
   // Operation Team only: migrate more historical years than the plan covers.
-  const canExtend = canExtendPlan(selectedPlan, isOperationTeam);
-  const years = effectiveYears(selectedPlan, selectedYears, isOperationTeam);
-  const extra = extensionCost(selectedPlan, years, isOperationTeam);
+  const canExtend = canExtendPlan(selectedPlan, unbilled);
+  const years = effectiveYears(selectedPlan, selectedYears, unbilled);
+  const extra = extensionCost(selectedPlan, years, unbilled);
   const perYear = selectedPlan?.extraYearPrice ?? null;
   const fmt = (n: number) => formatCurrency(n, selectedPlan ? planCurrency(selectedPlan) : undefined);
 
@@ -217,7 +218,7 @@ const MigrationPlanPage: React.FC = () => {
           <div className="mt-5 rounded-xl border border-blue-200 bg-blue-50/60 p-4">
             <label htmlFor="history-years" className="text-sm font-semibold text-text-primary">Historical years</label>
             <p className="mt-0.5 text-xs text-text-secondary">
-              {isOperationTeam
+              {unbilled
                 ? 'Operation Team: migrate more history than the plan includes (no extra charge).'
                 : perYear === 0
                   ? 'Need more history than the plan includes? Extra years are free.'
@@ -232,11 +233,11 @@ const MigrationPlanPage: React.FC = () => {
               {yearOptions(selectedPlan).map((y) => (
                 <option key={y} value={y}>
                   {historyLabel(y)}
-                  {y === selectedPlan.years ? ' (plan)' : !isOperationTeam && perYear ? ` (+${fmt(perYear * (y - (selectedPlan.years ?? y)))})` : ''}
+                  {y === selectedPlan.years ? ' (plan)' : !unbilled && perYear ? ` (+${fmt(perYear * (y - (selectedPlan.years ?? y)))})` : ''}
                 </option>
               ))}
             </select>
-            {!isOperationTeam && extra > 0 && (
+            {!unbilled && extra > 0 && (
               <p className="mt-2 text-sm font-semibold text-text-primary" aria-live="polite">
                 Total: {fmt(orderTotals(selectedPlan, extra).subtotal)}{selectedPlan.taxRate ? ` + ${selectedPlan.taxRate}% GST` : ''}
                 <span className="ml-1 font-normal text-text-secondary">

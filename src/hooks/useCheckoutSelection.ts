@@ -16,16 +16,18 @@ export function useCheckoutSelection() {
   const selectedYears = useAppStore((s) => s.selectedYears);
   const selectedDateRange = useAppStore((s) => s.selectedDateRange);
   const country = useAppStore((s) => s.selectedCountry);
-  const { isOperationTeam } = useOperationTeamMember();
+  const { isOperationTeam, canSkipPayment } = useOperationTeamMember();
+  // Operation Team orders are only free of extension charges when their role may skip payment (the server's rule).
+  const unbilled = isOperationTeam && canSkipPayment;
 
   const plan = findSelectedPlan(pair, planId, country);
   // Operation Team only: an exact From/To period replaces the years choice (never both, never for anyone else).
   const customRange = effectiveDateRange(selectedDateRange, isOperationTeam);
-  const years = customRange ? null : effectiveYears(plan, selectedYears, isOperationTeam);
+  const years = customRange ? null : effectiveYears(plan, selectedYears, unbilled);
   const extendedYears = plan && years != null && plan.years != null && years > plan.years ? years : null;
-  const extension = customRange ? 0 : extensionCost(plan, years, isOperationTeam);
+  const extension = customRange ? 0 : extensionCost(plan, years, unbilled);
   const { subtotal, tax, total } = orderTotals(plan, extension);
   const isFree = isFreeSelection(pair, plan, extension);
 
-  return { pair, plan, country, years, extendedYears, customRange, extension, subtotal, tax, total, isFree, isOperationTeam };
+  return { pair, plan, country, years, extendedYears, customRange, extension, subtotal, tax, total, isFree, isOperationTeam, canSkipPayment };
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { rolesService } from '@/api/roles';
+import { adminMigrationsService, type PairOption } from '@/api/adminMigrations';
 import { permissionsService } from '@/api/permissions';
 import { ApiError } from '@/api/client';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -53,12 +54,44 @@ const PermissionPicker: React.FC<{
   );
 };
 
+// ─── Migration pair limit ─────────────────────────────────────────────────────
+const PairPicker: React.FC<{
+  pairs: PairOption[] | null; // null = could not be loaded
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}> = ({ pairs, selected, onChange }) => {
+  if (pairs === null) {
+    return <p className="text-xs text-text-secondary">The pair list needs the migration.read permission. The limit stays as it is.</p>;
+  }
+  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+  return (
+    <div>
+      <div className="border border-border rounded-lg overflow-hidden max-h-48 overflow-y-auto">
+        {pairs.map((p) => (
+          <label key={p.id} className="flex items-center gap-2.5 px-3 py-2 hover:bg-bg-light cursor-pointer">
+            <input type="checkbox" className="accent-blue-600" checked={selected.includes(p.id)} onChange={() => toggle(p.id)} />
+            <span className="text-sm text-text-primary">{p.displayName || `${p.source} → ${p.destination}`}</span>
+            {!p.isActive && <span className="text-[10px] px-1.5 py-0.5 bg-gray-100 text-text-secondary rounded font-semibold">Inactive</span>}
+          </label>
+        ))}
+        {pairs.length === 0 && <p className="px-3 py-6 text-sm text-text-secondary text-center">No migration pairs found</p>}
+      </div>
+      <p className="text-xs text-text-secondary mt-1">
+        {selected.length === 0
+          ? 'No pair selected: this role does not limit the tools a user sees.'
+          : `Users with this role see and use only the ${selected.length} selected ${selected.length === 1 ? 'tool' : 'tools'}.`}
+      </p>
+    </div>
+  );
+};
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 const RolesPage: React.FC = () => {
   const { can } = usePermissions();
 
   const [roles, setRoles]     = useState<Role[]>([]);
   const [allPerms, setAllPerms] = useState<Permission[]>([]);
+  const [allPairs, setAllPairs] = useState<PairOption[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]               = useState('');
   const [expandedId, setExpandedId]     = useState<number | null>(null);
@@ -73,7 +106,7 @@ const RolesPage: React.FC = () => {
   const [assignError, setAssignError]     = useState('');
   const [assignSaving, setAssignSaving]   = useState(false);
 
-  const [form, setForm]       = useState<CreateRoleRequest>({ name: '', description: '', permissionIds: [] });
+  const [form, setForm]       = useState<CreateRoleRequest>({ name: '', description: '', permissionIds: [], migrationPairIds: [] });
   const [saving, setSaving]   = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -87,6 +120,8 @@ const RolesPage: React.FC = () => {
       ]);
       setRoles(Array.isArray(rolesRes) ? rolesRes : (rolesRes as any)?.data ?? []);
       setAllPerms(permsRes);
+      // Optional: without migration.read the pair limit simply cannot be edited here.
+      setAllPairs(await adminMigrationsService.pairOptions().catch(() => null));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Failed to load roles.');
     } finally {
@@ -129,7 +164,7 @@ const RolesPage: React.FC = () => {
     try {
       await rolesService.create(form);
       setCreateOpen(false);
-      setForm({ name: '', description: '', permissionIds: [] });
+      setForm({ name: '', description: '', permissionIds: [], migrationPairIds: [] });
       load();
     } catch (e) {
       setFormError(e instanceof ApiError ? e.message : 'Failed to create role.');
@@ -139,7 +174,7 @@ const RolesPage: React.FC = () => {
   // ── Edit ────────────────────────────────────────────────────────────────────
   const openEdit = (role: Role) => {
     setEditTarget(role);
-    setForm({ name: role.name, description: role.description, permissionIds: role.permissions.map((rp) => rp.permissionId) });
+    setForm({ name: role.name, description: role.description, permissionIds: role.permissions.map((rp) => rp.permissionId), migrationPairIds: role.migrationPairIds ?? [] });
     setFormError('');
   };
 
@@ -148,7 +183,11 @@ const RolesPage: React.FC = () => {
     if (!editTarget) return;
     setSaving(true); setFormError('');
     try {
-      await rolesService.update(editTarget.id, { name: form.name, description: form.description });
+      await rolesService.update(editTarget.id, {
+        name: form.name,
+        description: form.description,
+        ...(allPairs !== null && { migrationPairIds: form.migrationPairIds ?? [] }),
+      });
       setEditTarget(null);
       load();
     } catch (e) {
@@ -180,6 +219,10 @@ const RolesPage: React.FC = () => {
         <label className="block text-xs font-medium text-text-secondary mb-1">Description</label>
         <textarea className={`${inputCls} resize-none`} rows={2} value={form.description} onChange={(e) => setF('description', e.target.value)} placeholder="Describe what this role can do" />
       </div>
+      <div>
+        <label className="block text-xs font-medium text-text-secondary mb-1">Migration tools <span className="text-text-secondary font-normal">(optional)</span></label>
+        <PairPicker pairs={allPairs} selected={form.migrationPairIds ?? []} onChange={(ids) => setF('migrationPairIds', ids)} />
+      </div>
       {isCreate && (
         <div>
           <label className="block text-xs font-medium text-text-secondary mb-1">Permissions <span className="text-text-secondary font-normal">(optional)</span></label>
@@ -200,7 +243,7 @@ const RolesPage: React.FC = () => {
         </div>
         {can('roles.write') && (
           <button
-            onClick={() => { setCreateOpen(true); setForm({ name: '', description: '', permissionIds: [] }); setFormError(''); }}
+            onClick={() => { setCreateOpen(true); setForm({ name: '', description: '', permissionIds: [], migrationPairIds: [] }); setFormError(''); }}
             className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors"
           >
             <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" /></svg>
@@ -286,6 +329,17 @@ const RolesPage: React.FC = () => {
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                       >
                         <td colSpan={5} className="px-4 pb-4 pt-0 bg-bg-light/40">
+                          <p className="text-xs text-text-secondary pt-2">
+                            Migration tools:{' '}
+                            <span className="font-semibold text-text-primary">
+                              {(role.migrationPairIds ?? []).length === 0
+                                ? 'no limit (all)'
+                                : (role.migrationPairIds ?? [])
+                                    .map((id) => allPairs?.find((p) => p.id === id))
+                                    .map((p, i) => (p ? p.displayName || `${p.source} → ${p.destination}` : (role.migrationPairIds ?? [])[i]))
+                                    .join(', ')}
+                            </span>
+                          </p>
                           {role.permissions.length === 0 ? (
                             <p className="text-xs text-text-secondary italic">No permissions assigned</p>
                           ) : (

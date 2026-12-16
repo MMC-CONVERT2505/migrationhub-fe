@@ -99,6 +99,8 @@ export interface UserProfile {
   profileImage: string | null;
   status: UserStatus;
   roles?: string[];
+  /** What the user's roles allow beyond a customer; live from the server. */
+  privileges?: { skipPayment: boolean; fixedEmail: boolean };
   createdAt: string;
   updatedAt: string;
 }
@@ -164,6 +166,8 @@ export interface Role {
   description: string;
   isSystem: boolean;
   permissions: RolePermission[];
+  /** Pairs this role limits its users to; empty = no limit. */
+  migrationPairIds?: string[];
 }
 
 export interface CreateRoleRequest {
@@ -171,11 +175,14 @@ export interface CreateRoleRequest {
   description: string;
   isSystem?: boolean;
   permissionIds?: number[];
+  migrationPairIds?: string[];
 }
 
 export interface UpdateRoleRequest {
   name?: string;
   description?: string;
+  /** Omit to leave the limit unchanged; [] removes it. */
+  migrationPairIds?: string[];
 }
 
 export interface CreatePermissionRequest {

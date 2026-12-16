@@ -47,6 +47,9 @@ export interface ErrorLogEntry {
   category: ErrorCategory;
   severity: ErrorSeverity;
   errorCode: string | null;
+  /** The field the error is about, dotted for nested ones; null when the tool sent none. */
+  fieldPath?: string | null;
+  fieldValue?: string | null;
   message: string;
   context: Record<string, unknown> | null;
   retryable: boolean;

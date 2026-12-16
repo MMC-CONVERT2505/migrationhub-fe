@@ -27,6 +27,8 @@ export interface UseCaseModuleSummary extends UseCaseModule {
   openCritical: number;
 }
 
+export type UseCaseErrorType = 'Data' | 'Tech';
+
 export interface UseCase {
   id: string;
   reference: string | null;
@@ -37,6 +39,11 @@ export interface UseCase {
   comments: string | null;
   status: UseCaseStatus;
   isCritical: boolean;
+  errorType?: UseCaseErrorType | null;
+  functionId?: string | null;
+  fieldPath?: string | null;
+  errorCode?: string | null;
+  isUniversal?: boolean;
   deletedAt: string | null;
   updatedAt: string;
   /** How often migration tools have reported this case, with the latest few reports. */
@@ -90,4 +97,50 @@ export const useCasesService = {
   deleteCase: (id: string) => apiClient.delete<void>(`/use-cases/cases/${id}`).then((r) => r.data),
 
   restoreCase: (id: string) => apiClient.post<UseCase>(`/use-cases/cases/${id}/restore`).then((r) => r.data),
+
+  /** Which of a migration's errors were already added, and where each case stands. */
+  errorLinks: (migrationId: string, signal?: AbortSignal) =>
+    apiClient.get<ErrorLink[]>('/use-cases/error-links', { params: { migrationId }, signal }).then((r) => r.data),
+
+  /** Add logged errors (chosen ones, or every error of a function) to the pair's use cases. */
+  addFromErrors: (body: AddFromErrorsBody) =>
+    apiClient.post<AddFromErrorsResult>('/use-cases/from-errors', body).then((r) => r.data),
+
+  /** The pairs a universal case lives in, each with its own status. */
+  universalRows: (id: string) =>
+    apiClient
+      .get<{ id: string; status: UseCaseStatus; module: string; pairId: string; pair: string }[]>(`/use-cases/cases/${id}/universal`)
+      .then((r) => r.data),
+
+  /** Gives another pair its own row of a universal case. */
+  adopt: (id: string, migrationPairId: string) =>
+    apiClient
+      .post<{ result: 'created' | 'existing' | 'ignored'; use_case_id: string; module: string }>(`/use-cases/cases/${id}/adopt`, { migrationPairId })
+      .then((r) => r.data),
 };
+
+export interface AddFromErrorsBody {
+  migrationId: string;
+  errorLogIds?: string[];
+  functionId?: string;
+  errorType?: UseCaseErrorType;
+  fieldPath?: string;
+  universal?: boolean;
+  /** Preview only: the server works it out and stores nothing. */
+  dryRun?: boolean;
+}
+
+export interface ErrorLink {
+  errorLogId: string;
+  useCaseId: string;
+  status: UseCaseStatus;
+  module: string;
+}
+
+export interface AddFromErrorsResult {
+  items: { errorLogId: string; result: 'created' | 'matched' | 'reopened' | 'ignored' | 'duplicate'; useCaseId: string; module: string; scenario?: string; status?: UseCaseStatus }[];
+  created: number;
+  existing: number;
+  reopened: number;
+  ignored: number;
+}

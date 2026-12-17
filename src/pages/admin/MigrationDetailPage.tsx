@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, Link, useLocation } from 'react-router-dom';
 import { safeReturnSearch } from '@/utils/migrationListFilters';
+import { usePermissions } from '@/hooks/usePermissions';
 import { motion } from 'framer-motion';
 import {
   orderSourceLabel,
@@ -47,6 +48,7 @@ const fmt = (d?: string | null) =>
 
 const MigrationDetailPage: React.FC = () => {
   const { id = '' } = useParams();
+  const { ownOnly } = usePermissions();
   // The list's filters travel in navigation state, so the back link returns to the same view.
   const location = useLocation();
   const backTo = `/admin/migrations${safeReturnSearch((location.state as { from?: unknown } | null)?.from)}`;
@@ -206,8 +208,8 @@ const MigrationDetailPage: React.FC = () => {
 
         {/* Sidebar */}
         <div className="space-y-5">
-          {/* QA action */}
-          <section className="bg-white border border-border rounded-xl shadow-card p-5">
+          {/* QA action: changing it needs migration.write, which someone limited to their own migrations never has */}
+          {!ownOnly && <section className="bg-white border border-border rounded-xl shadow-card p-5">
             <h3 className="text-sm font-bold text-text-primary mb-1">Manual QA</h3>
             <p className="text-xs text-text-secondary mb-3">
               {m.isQaPassed === null
@@ -244,7 +246,7 @@ const MigrationDetailPage: React.FC = () => {
               <p className="mt-2 text-xs text-text-secondary">Available once the migration finishes.</p>
             )}
             {qaError && <p className="mt-2 text-xs text-red-600">{qaError}</p>}
-          </section>
+          </section>}
 
           {/* Karbon mirror — status the wider team tracks in practice management */}
           {m.karbon && (

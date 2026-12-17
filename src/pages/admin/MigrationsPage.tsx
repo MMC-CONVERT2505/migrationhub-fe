@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { usePermissions } from '@/hooks/usePermissions';
 import { motion } from 'framer-motion';
 import {
   ORDER_SOURCE_LABEL,
@@ -52,6 +53,7 @@ const pairToOption = (p: PairOption): SelectOption => ({
 });
 
 const MigrationsPage: React.FC = () => {
+  const { ownOnly } = usePermissions();
   const navigate = useNavigate();
   const location = useLocation();
   // The URL is the single source of truth for every filter and the page, so the list survives a
@@ -270,7 +272,7 @@ const MigrationsPage: React.FC = () => {
                 </button>
               )}
             </div>
-            <SearchableSelect
+            {!ownOnly && <SearchableSelect
               label="Migration runner"
               allLabel="All runners"
               searchPlaceholder="Search name or email"
@@ -283,7 +285,7 @@ const MigrationsPage: React.FC = () => {
               footnote={operatorOptions.length >= OPERATOR_LIMIT ? `Showing the first ${OPERATOR_LIMIT}. Search to find others.` : undefined}
               error={operatorsError}
               onRetry={() => setOperatorsReload((n) => n + 1)}
-            />
+            />}
             <SearchableSelect
               label="Migration pair"
               allLabel="All pairs"

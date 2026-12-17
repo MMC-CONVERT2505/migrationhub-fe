@@ -1,5 +1,5 @@
 /** Roles that may enter the admin panel besides an admin-type token. What each can do is set by its permissions. */
-const PANEL_ROLES = ['admin', 'developer'];
+const PANEL_ROLES = ['admin', 'developer', 'op_team'];
 
 export const hasPanelRole = (roles?: string[]): boolean =>
   Array.isArray(roles) && roles.some((r) => PANEL_ROLES.includes(String(r).toLowerCase()));
@@ -43,4 +43,12 @@ export const permissionForPath = (pathname: string): string | null => {
     if (key !== '/admin' && path.startsWith(key + '/') && (!best || key.length > best.length)) best = key;
   }
   return best ? PATH_PERMISSION[best] : null;
+};
+
+/** The only sections someone limited to their own migrations may open. */
+const OWN_ONLY_SECTIONS = ['/admin/migrations', '/admin/use-cases'];
+
+export const isOwnOnlyPath = (pathname: string): boolean => {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return OWN_ONLY_SECTIONS.some((s) => path === s || path.startsWith(s + '/'));
 };

@@ -1,10 +1,10 @@
 import React from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { Navbar } from '@/components/layout/Navbar';
 import { cn } from '@/utils/format';
 import { usePermissions } from '@/hooks/usePermissions';
-import { isAllowed, permissionForPath } from '@/utils/adminAccess';
+import { isAllowed, isOwnOnlyPath, permissionForPath } from '@/utils/adminAccess';
 import { NAV_TEXT } from '@/constants/navStyles';
 
 interface NavItem {
@@ -194,12 +194,16 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export const AdminLayout: React.FC = () => {
-  const { can } = usePermissions();
+  const { can, ownOnly } = usePermissions();
   const { pathname } = useLocation();
 
-  const visibleItems = NAV_ITEMS.filter((item) => isAllowed(permissionForPath(item.to), can));
+  const visibleItems = NAV_ITEMS.filter(
+    (item) => isAllowed(permissionForPath(item.to), can) && (!ownOnly || isOwnOnlyPath(item.to)),
+  );
   // Hiding a nav item is not enough: a typed or bookmarked URL must be refused too.
-  const allowedHere = isAllowed(permissionForPath(pathname), can);
+  const allowedHere = isAllowed(permissionForPath(pathname), can) && (!ownOnly || isOwnOnlyPath(pathname));
+  // The dashboard totals cover every migration, so their landing page is the list of their own.
+  if (ownOnly && !isOwnOnlyPath(pathname)) return <Navigate to="/admin/migrations" replace />;
 
   return (
   <div className="min-h-screen bg-bg">

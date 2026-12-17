@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { hasPanelRole, isAllowed, permissionForPath } from '../adminAccess';
+import { hasPanelRole, isAllowed, isOwnOnlyPath, permissionForPath } from '../adminAccess';
 
 describe('hasPanelRole', () => {
   it('lets admin and developer roles in, ignoring case', () => {
     expect(hasPanelRole(['admin'])).toBe(true);
     expect(hasPanelRole(['DEVELOPER'])).toBe(true);
+    expect(hasPanelRole(['USER', 'OP_TEAM'])).toBe(true);
     expect(hasPanelRole(['USER', 'Developer'])).toBe(true);
   });
   it('keeps everyone else out, including missing roles', () => {
     expect(hasPanelRole([])).toBe(false);
-    expect(hasPanelRole(['OP_TEAM', 'USER'])).toBe(false);
+    expect(hasPanelRole(['USER'])).toBe(false);
     expect(hasPanelRole(undefined)).toBe(false);
   });
 });
@@ -42,5 +43,14 @@ describe('settings access', () => {
     expect(open('/admin/settings/help-request-cleaner', 'help-request-cleaner.read')).toBe(true);
     expect(open('/admin/settings/help-request-cleaner', 'migration-cleaner.read')).toBe(false);
     expect(open('/admin/settings/migration-cleaner', 'help-request-cleaner.read')).toBe(false);
+  });
+});
+
+describe('isOwnOnlyPath', () => {
+  it('opens only Migrations and Use Cases (and their sub-pages)', () => {
+    for (const p of ['/admin/migrations', '/admin/migrations/123', '/admin/migrations/', '/admin/use-cases']) expect(isOwnOnlyPath(p)).toBe(true);
+  });
+  it('refuses every other section, including look-alikes', () => {
+    for (const p of ['/admin', '/admin/users', '/admin/error-logs', '/admin/reports', '/admin/migrations-evil', '/admin/migration-pairs', '/admin/settings/migration-cleaner']) expect(isOwnOnlyPath(p)).toBe(false);
   });
 });

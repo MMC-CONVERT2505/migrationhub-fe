@@ -49,5 +49,8 @@ export function usePermissions() {
   // A real admin account (not a role that happens to carry every permission): some actions are theirs alone.
   const isAdminAccount = payload?.type === 'admin';
 
-  return { can, permissions, roles: payload?.roles ?? [], isSuperAdmin, isAdminAccount };
+  // Limited to the migrations they ran, and to Migrations and Use Cases (an admin or super admin never is).
+  const ownOnly = !isSuperAdmin && permissions.includes('migration.own-only');
+
+  return { can, permissions, roles: payload?.roles ?? [], isSuperAdmin, isAdminAccount, ownOnly };
 }

@@ -21,7 +21,6 @@ export const ErrorEntry: React.FC<ErrorEntryProps> = ({ entry: e, hideMigration,
   const [detail, setDetail] = useState<ErrorLogDetail | null>(null);
   const [detailError, setDetailError] = useState('');
   const useCases = useUseCaseLinks();
-  const link = useCases?.linkFor(e.id);
   const msg = useCases?.message(e.id);
 
   const toggle = async () => {
@@ -77,23 +76,14 @@ export const ErrorEntry: React.FC<ErrorEntryProps> = ({ entry: e, hideMigration,
       </button>
       {useCases && (
         <div className="px-3 pb-2 sm:pb-0 sm:absolute sm:right-2 sm:top-1.5 sm:px-0 flex flex-col items-start sm:items-end gap-1">
-          {link ? (
-            <span
-              title={`Use case in ${link.module} (${link.status})`}
-              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-green-50 text-green-700 border border-green-200 whitespace-nowrap"
-            >
-              ✓ In use cases
-            </span>
-          ) : (
-            <button
-              type="button"
-              disabled={useCases.busy(e.id)}
-              onClick={() => setAdding(true)}
-              className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-border bg-white text-text-primary hover:bg-bg-light disabled:opacity-60 whitespace-nowrap"
-            >
-              {useCases.busy(e.id) ? 'Adding…' : '+ Add to use case'}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={useCases.busy(e.id)}
+            onClick={() => setAdding(true)}
+            className="px-2.5 py-1 text-[11px] font-semibold rounded-lg border border-border bg-white text-text-primary hover:bg-bg-light disabled:opacity-60 whitespace-nowrap"
+          >
+            {useCases.busy(e.id) ? 'Adding…' : '+ Add to use case'}
+          </button>
           {msg && (
             <span role={msg.kind === 'error' ? 'alert' : 'status'} className={`text-[11px] max-w-[16rem] ${msg.kind === 'error' ? 'text-red-600' : 'text-text-secondary'}`}>
               {msg.text}

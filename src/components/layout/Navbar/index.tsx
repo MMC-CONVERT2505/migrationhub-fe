@@ -27,8 +27,11 @@ const NAV_LINKS = [
 
 
 // ─── Profile dropdown (desktop) ───────────────────────────────────────────────
-const UserMenu: React.FC = () => {
+// `admin` drops the customer-site links: they belong to the public session, not the admin one.
+const UserMenu: React.FC<{ admin?: boolean }> = ({ admin = false }) => {
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const scope = useAuthScope();
@@ -39,14 +42,26 @@ const UserMenu: React.FC = () => {
     const handleClickOutside = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !ref.current?.contains(document.activeElement)) return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
   }, []);
 
+  // The local session is cleared even when the server call fails: signing out must always work.
   const handleLogout = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
     try { await authService.logout(); } catch { /* ignore */ }
     logout(scope);
-    navigate(scope === 'admin' ? '/admin/login' : '/sign-in');
+    navigate(scope === 'admin' ? '/admin/login' : '/sign-in', { replace: scope === 'admin' });
   };
 
   const displayName = user ? `${user.firstname} ${user.lastname}`.trim() : 'My Account';
@@ -54,7 +69,11 @@ const UserMenu: React.FC = () => {
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
+        ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
+        aria-label="Account menu"
+        aria-expanded={open}
         className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-bg-light transition-colors"
       >
         {user?.profileImage ? (
@@ -100,36 +119,53 @@ const UserMenu: React.FC = () => {
               )}
             </div>
 
-            <Link
-              to="/migrations"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-text-primary hover:text-blue-700 focus-visible:text-blue-700 hover:bg-bg-light transition-colors"
-            >
-              <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" />
-              </svg>
-              My Migrations
-            </Link>
+            {/* The header has no room for this link on narrow phones. */}
+            {admin && (
+              <Link
+                to="/"
+                onClick={() => setOpen(false)}
+                className="min-[420px]:hidden block px-3 py-2.5 text-sm text-text-primary hover:text-blue-700 focus-visible:text-blue-700 hover:bg-bg-light transition-colors"
+              >
+                Back to Site
+              </Link>
+            )}
 
-            <Link
-              to="/change-password"
-              onClick={() => setOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-text-primary hover:text-blue-700 focus-visible:text-blue-700 hover:bg-bg-light transition-colors"
-            >
-              <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-              </svg>
-              Change password
-            </Link>
+            {!admin && (
+              <>
+              <Link
+                to="/migrations"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-text-primary hover:text-blue-700 focus-visible:text-blue-700 hover:bg-bg-light transition-colors"
+              >
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" />
+                </svg>
+                My Migrations
+              </Link>
+
+              <Link
+                to="/change-password"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 text-sm text-text-primary hover:text-blue-700 focus-visible:text-blue-700 hover:bg-bg-light transition-colors"
+              >
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+                Change password
+              </Link>
+              </>
+            )}
 
             <button
+              type="button"
               onClick={handleLogout}
-              className="w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
+              disabled={signingOut}
+              className="disabled:opacity-60 w-full flex items-center gap-2.5 px-3 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
             >
               <svg className="w-4 h-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
               </svg>
-              Sign out
+              {signingOut ? 'Signing out…' : 'Sign out'}
             </button>
           </motion.div>
         )}
@@ -213,9 +249,14 @@ export const Navbar: React.FC<NavbarProps> = ({ variant = 'default', showBack = 
               <div className="hidden sm:block w-px h-5 bg-border" aria-hidden="true" />
               <span className="hidden sm:inline text-text-secondary text-sm font-medium truncate">Admin Dashboard</span>
             </div>
-            <Button variant="ghost" size="sm" onClick={handleAdminBack} className="flex-shrink-0">
-              Back to Site
-            </Button>
+            <div className="flex items-center gap-1 flex-shrink-0">
+              <span className={cn(isLoggedIn && 'hidden min-[420px]:inline')}>
+                <Button variant="ghost" size="sm" onClick={handleAdminBack}>
+                  Back to Site
+                </Button>
+              </span>
+              {isLoggedIn && <UserMenu admin />}
+            </div>
           </div>
         </div>
       </header>

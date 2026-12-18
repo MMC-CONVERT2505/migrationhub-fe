@@ -7,6 +7,8 @@ export interface UseCasePair {
   id: string;
   displayName: string;
   environment: string;
+  isActive?: boolean;
+  isMaintenance?: boolean;
   moduleCount: number;
 }
 

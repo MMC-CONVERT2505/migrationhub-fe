@@ -1,21 +1,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '@/api/client';
-import { useCasesService, type AddFromErrorsBody, type AddFromErrorsResult, type ErrorLink } from '@/api/useCases';
+import { libraryService, type ClassificationInput, type FromErrorsResult } from '@/api/useCaseLibrary';
 import { usePermissions } from '@/hooks/usePermissions';
 
-export type AddOptions = Pick<AddFromErrorsBody, 'errorType' | 'fieldPath' | 'universal'>;
+/** What the panel collects: scope, type, direction, field, wording and the solution. */
+export type AddOptions = ClassificationInput & { title?: string; solution: string };
 
 export interface UseCaseLinks {
-  /** Where an error already went, if anywhere. */
-  linkFor: (errorLogId: string) => ErrorLink | undefined;
   /** Adding is in progress for this key (an error id or `fn:<functionId>`). */
   busy: (key: string) => boolean;
   /** The last failure or outcome for this key, shown next to its button. */
   message: (key: string) => { kind: 'error' | 'info'; text: string } | undefined;
-  addErrors: (errorLogId: string, opts?: AddOptions) => Promise<void>;
-  addFunction: (functionId: string, opts?: AddOptions) => Promise<void>;
+  addErrors: (errorLogId: string, opts: AddOptions) => Promise<void>;
+  /** Attach this error to a use case the accountant picked, instead of creating one. */
+  linkError: (errorLogId: string, useCaseId: string) => Promise<void>;
+  addFunction: (functionId: string, opts: AddOptions) => Promise<void>;
   /** What adding would do, without doing it. */
-  preview: (target: { errorLogId?: string; functionId?: string }, opts: AddOptions) => Promise<AddFromErrorsResult>;
+  preview: (target: { errorLogId?: string; functionId?: string }, opts: AddOptions) => Promise<FromErrorsResult>;
 }
 
 const Ctx = createContext<UseCaseLinks | null>(null);
@@ -28,66 +29,40 @@ export const functionKey = (functionId: string) => `fn:${functionId}`;
 const failure = (err: unknown): string => {
   if (err instanceof ApiError) {
     if (err.statusCode === 403) return 'You do not have permission to add use cases.';
-    if (err.statusCode === 429) return err.message;
     return err.message;
   }
   return 'Could not add to use cases. Try again.';
 };
 
-const outcome = (r: AddFromErrorsResult): string => {
+const outcome = (r: FromErrorsResult): string => {
   const parts = [
     r.created && `${r.created} added`,
-    r.reopened && `${r.reopened} reopened`,
-    r.existing && `${r.existing} already in use cases`,
+    r.linked && `${r.linked} linked to an existing use case`,
+    r.keptNotApplicable && `${r.keptNotApplicable} marked Not applicable for this pair (unchanged)`,
     r.ignored && `${r.ignored} skipped (deleted use case)`,
   ].filter(Boolean);
   return parts.join(', ') || 'Nothing to add';
 };
 
-/**
- * Use-case actions for the errors of ONE migration. Loads which errors were added already and
- * serialises clicks per button, so a double click can never send the same request twice.
- */
+/** Use-case actions for the errors of ONE migration. Clicks are serialised per button, so a double click never sends a request twice. */
 export const UseCaseLinksProvider: React.FC<{ migrationId?: string; children: React.ReactNode }> = ({ migrationId, children }) => {
   const { can } = usePermissions();
   const enabled = !!migrationId && can('use-case.write') && can('migration.read') && can('use-case.read');
-  const [links, setLinks] = useState<Map<string, ErrorLink>>(new Map());
   const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set());
   const [messages, setMessages] = useState<Map<string, { kind: 'error' | 'info'; text: string }>>(new Map());
   const inFlight = useRef<Set<string>>(new Set());
 
-  const loadLinks = useCallback(
-    async (signal?: AbortSignal) => {
-      if (!enabled || !migrationId) return;
-      try {
-        const rows = await useCasesService.errorLinks(migrationId, signal);
-        if (signal?.aborted) return;
-        setLinks(new Map(rows.map((l) => [l.errorLogId, l])));
-      } catch {
-        /* the buttons still work; the server tells a repeat apart */
-      }
-    },
-    [enabled, migrationId],
-  );
-
-  useEffect(() => {
-    setLinks(new Map());
-    setMessages(new Map());
-    const ctrl = new AbortController();
-    loadLinks(ctrl.signal);
-    return () => ctrl.abort();
-  }, [loadLinks]);
+  useEffect(() => { setMessages(new Map()); }, [migrationId]);
 
   const run = useCallback(
-    async (key: string, body: Omit<AddFromErrorsBody, 'migrationId'>) => {
+    async (key: string, call: () => Promise<string>) => {
       if (!migrationId || inFlight.current.has(key)) return;
       inFlight.current.add(key);
       setBusyKeys(new Set(inFlight.current));
       setMessages((m) => { const n = new Map(m); n.delete(key); return n; });
       try {
-        const res = await useCasesService.addFromErrors({ migrationId, ...body });
-        await loadLinks();
-        setMessages((m) => new Map(m).set(key, { kind: 'info', text: outcome(res) }));
+        const text = await call();
+        setMessages((m) => new Map(m).set(key, { kind: 'info', text }));
       } catch (err) {
         setMessages((m) => new Map(m).set(key, { kind: 'error', text: failure(err) }));
       } finally {
@@ -95,20 +70,24 @@ export const UseCaseLinksProvider: React.FC<{ migrationId?: string; children: Re
         setBusyKeys(new Set(inFlight.current));
       }
     },
-    [migrationId, loadLinks],
+    [migrationId],
   );
 
   const value = useMemo<UseCaseLinks | null>(
     () =>
       enabled
         ? {
-            linkFor: (id) => links.get(id),
             busy: (key) => busyKeys.has(key),
             message: (key) => messages.get(key),
-            addErrors: (id, opts) => run(id, { errorLogIds: [id], ...opts }),
-            addFunction: (fn, opts) => run(functionKey(fn), { functionId: fn, ...opts }),
+            addErrors: (id, opts) => run(id, async () => outcome(await libraryService.fromErrors({ migrationId: migrationId as string, errorLogIds: [id], ...opts }))),
+            addFunction: (fn, opts) => run(functionKey(fn), async () => outcome(await libraryService.fromErrors({ migrationId: migrationId as string, functionId: fn, ...opts }))),
+            linkError: (id, useCaseId) =>
+              run(id, async () => {
+                await libraryService.linkErrors(useCaseId, migrationId as string, [id]);
+                return 'Linked to the existing use case';
+              }),
             preview: (t, opts) =>
-              useCasesService.addFromErrors({
+              libraryService.fromErrors({
                 migrationId: migrationId as string,
                 ...(t.errorLogId ? { errorLogIds: [t.errorLogId] } : { functionId: t.functionId }),
                 ...opts,
@@ -116,7 +95,7 @@ export const UseCaseLinksProvider: React.FC<{ migrationId?: string; children: Re
               }),
           }
         : null,
-    [enabled, links, busyKeys, messages, run, migrationId],
+    [enabled, busyKeys, messages, run, migrationId],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -61,6 +61,7 @@ const HelpRequestCleanerPage = React.lazy(() => import('@/pages/admin/HelpReques
 const FaqsPage            = React.lazy(() => import('@/pages/admin/FaqsPage'));
 const FaqFormPage         = React.lazy(() => import('@/pages/admin/FaqFormPage'));
 const UseCasesPage        = React.lazy(() => import('@/pages/admin/UseCasesPage'));
+const UseCaseLibraryPage  = React.lazy(() => import('@/pages/admin/UseCaseLibraryPage'));
 
 /** Legacy flow URLs (the old step-2 and FAQ pages, plus the Xero → MYOB / Reckon One
  *  dedicated routes that shared them): send them to the start of the flow so old links and
@@ -156,7 +157,8 @@ const App: React.FC = () => (
           <Route path="faqs"             element={<FaqsPage />} />
           <Route path="faqs/new"         element={<FaqFormPage />} />
           <Route path="faqs/:id"         element={<FaqFormPage />} />
-          <Route path="use-cases"        element={<UseCasesPage />} />
+          <Route path="use-cases"        element={<UseCaseLibraryPage />} />
+          <Route path="use-cases/tracker" element={<UseCasesPage />} />
 
 
 

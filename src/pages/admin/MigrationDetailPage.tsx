@@ -118,13 +118,17 @@ const MigrationDetailPage: React.FC = () => {
 
   const meta = statusMeta(m.status);
   const qaAllowed = isQaAllowed(m.status);
+  // The file name is the entity name from the order (tools match their fileName against it). Without one,
+  // show the connected source company, labelled as such so it is not mistaken for what was ordered.
+  const orderedFileName = m.customer.entityName;
+  const fileName = orderedFileName ?? (m.connectors.find((c) => c.side === 'SOURCE')?.tenantName?.trim() || null);
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
       {/* Header */}
       <Link to={backTo} className="text-sm text-blue-600 hover:underline">← Back to migrations</Link>
       <div className="mt-3 mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-bold text-text-primary tracking-tight">
               {m.migrationPair.source.toUpperCase()} → {m.migrationPair.destination.toUpperCase()}
@@ -136,6 +140,15 @@ const MigrationDetailPage: React.FC = () => {
               </span>
             )}
           </div>
+          <p className="mt-2 text-sm text-text-secondary break-words">
+            File name:{' '}
+            {fileName ? (
+              <bdi className="text-base font-semibold text-text-primary">{fileName}</bdi>
+            ) : (
+              <span className="italic">Not provided</span>
+            )}
+            {!orderedFileName && fileName && <span className="text-xs"> (from the source connection)</span>}
+          </p>
           <p className="mt-1 text-sm text-text-secondary font-mono">#{m.id} · {m.migrationPair.displayName}</p>
         </div>
       </div>

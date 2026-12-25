@@ -265,6 +265,20 @@ const ErrorLogsPage: React.FC = () => {
     [tool, migrationId, status, category, severity, debouncedSearch],
   );
 
+  // The filtered migration's file name for the hint; read from one of its errors via the
+  // own-only-safe logs endpoint, so a user limited to their migrations is not refused.
+  const [filterFileName, setFilterFileName] = useState<string | null>(null);
+  useEffect(() => {
+    setFilterFileName(null);
+    if (!migrationId || view === 'migration') return;
+    let live = true;
+    adminErrorLogsService
+      .logs({ migration_id: migrationId, take: 1 })
+      .then((res) => { if (live) setFilterFileName(res.data[0]?.fileName ?? null); })
+      .catch(() => { /* the hint falls back to the id alone */ });
+    return () => { live = false; };
+  }, [migrationId, view]);
+
   const filtersActive = !!(tool || migrationId || category || severity || debouncedSearch || status !== 'OPEN');
   const clearFilters = () => {
     setParams(new URLSearchParams({ view }), { replace: true });
@@ -352,11 +366,11 @@ const ErrorLogsPage: React.FC = () => {
             />
             <input
               type="text"
-              inputMode="numeric"
+              inputMode={view === 'migration' ? 'text' : 'numeric'}
               value={migrationInput}
               onChange={(e) => setMigrationInput(e.target.value)}
-              placeholder="Migration ID"
-              aria-label={view === 'migration' ? 'Find migration by ID' : 'Filter by migration ID'}
+              placeholder={view === 'migration' ? 'Migration ID or file name' : 'Migration ID'}
+              aria-label={view === 'migration' ? 'Find migration by ID or file name' : 'Filter by migration ID'}
               maxLength={64}
               className="w-full px-3 py-2 text-sm rounded-lg border border-border bg-white text-text-primary placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
@@ -406,13 +420,14 @@ const ErrorLogsPage: React.FC = () => {
             )}
             <p className="text-xs text-text-secondary sm:ml-auto" aria-live="polite">
               {VIEW_HINT[view]}
-              {migrationId && view === 'migration' && <> Showing ids starting with “{migrationId}”.</>}
+              {migrationId && view === 'migration' && <> Showing ids starting with, or file names containing, “{migrationId}”.</>}
               {migrationId && view !== 'migration' && (
                 <>
                   {' '}Migration{' '}
                   <Link to={`/admin/migrations/${encodeURIComponent(migrationId)}`} className="text-blue-600 hover:underline">
                     {migrationId}
                   </Link>
+                  {filterFileName && <> ({filterFileName})</>}
                   .
                 </>
               )}

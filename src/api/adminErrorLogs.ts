@@ -42,6 +42,8 @@ export interface ErrorLogEntry {
   migrationPairCode: string;
   migrationId: string;
   migrationUnmatched: boolean;
+  /** The migration's file name ("Name of Entity to be Migrated"); null when the hub has none. */
+  fileName?: string | null;
   functionId: string;
   recordRef: string | null;
   category: ErrorCategory;
@@ -94,6 +96,8 @@ export interface ErrorMigrationSummary {
   unmatched: boolean;
   /** The hub migration's current status, null when unmatched. */
   hubStatus: string | null;
+  /** The migration's file name ("Name of Entity to be Migrated"); null when the hub has none. */
+  fileName?: string | null;
 }
 
 interface Paged<T> {
@@ -135,7 +139,7 @@ export const adminErrorLogsService = {
       .get<{ data: ErrorFunctionSummary[]; total: number }>('/admin/errors/functions', { params })
       .then((r) => r.data),
 
-  /** Migrations that have errors, newest first; `migration_id` is a prefix search here. */
+  /** Migrations that have errors, newest first; `migration_id` matches an id prefix or part of the file name here. */
   migrations: (params?: Omit<ListErrorGroupsParams, 'sort'>) =>
     apiClient
       .get<Paged<ErrorMigrationSummary>>('/admin/errors/migrations', { params })

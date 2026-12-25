@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { currentScope, getSession, useAuthStore } from '@/store/authStore';
+import { STEP_UP_HEADER, STEP_UP_REQUIRED, clearStepUp, getStepUpToken, needsStepUp } from '@/store/stepUpStore';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:9001';
 
@@ -42,6 +43,9 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // The cleaners also need the password confirmation; it never goes anywhere else.
+  const stepUp = needsStepUp(config.url) ? getStepUpToken() : null;
+  if (stepUp) config.headers[STEP_UP_HEADER] = stepUp;
   return config;
 });
 
@@ -62,6 +66,9 @@ apiClient.interceptors.response.use(
       if (status === 401 && getSession(currentScope()).accessToken) {
         clearAuthAndRedirect();
       }
+
+      // The password confirmation ran out (or never was): lock the cleaners so they ask again.
+      if (status === 403 && data?.errors?.includes(STEP_UP_REQUIRED)) clearStepUp();
 
       // NestJS sometimes returns message as an array of validation strings
       let message = Array.isArray(data?.message)

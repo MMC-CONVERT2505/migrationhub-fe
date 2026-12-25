@@ -17,10 +17,25 @@ export const TECH_LABEL: Record<LibraryTech, string> = { NotImplemented: 'Not im
 
 export interface PairStatus {
   id: string;
+  pairId: string;
   decision: LibraryDecision;
   techStatus: LibraryTech | null;
+  /** This pair's own solution; null = the library solution applies. */
+  solution: string | null;
   decidedAt: string;
   updatedAt: string;
+}
+
+export type PairStatusWithPair = PairStatus & { pair: { id: string; displayName: string } };
+
+export type OriginKind = 'MigrationError' | 'Seed' | 'Manual';
+export const ORIGIN_LABEL: Record<OriginKind, string> = { MigrationError: 'Migration error', Seed: 'Excel tracker', Manual: 'Added manually' };
+export interface Origin {
+  kind: OriginKind;
+  /** The tool the error or tracker came from. */
+  pair: { id: string; displayName: string } | null;
+  /** Every tool whose migration errors were added to it from the admin panel, first added first. */
+  errorPairs: { id: string; displayName: string }[];
 }
 
 export interface LibraryUseCase {
@@ -35,21 +50,29 @@ export interface LibraryUseCase {
   createdAt: string;
   updatedAt: string;
   sourceCount: number;
-  pairStatus: PairStatus | null;
+  origin: Origin;
+  /** Pair view only: this pair's row. */
+  pairStatus: PairStatusWithPair | null;
+  /** Global view only: every pair it was added to. */
+  pairs: PairStatusWithPair[];
 }
 
-export interface LibraryDetail extends Omit<LibraryUseCase, 'pairStatus'> {
-  pairStatuses: (PairStatus & { pairId: string; pair: { id: string; displayName: string } })[];
+export interface LibraryDetail extends Omit<LibraryUseCase, 'pairStatus' | 'pairs' | 'sourceCount'> {
+  pairStatuses: PairStatusWithPair[];
   _count: { sources: number };
 }
 
-export interface Coverage {
+export interface PairCoverage {
   total: number;
-  notDecided: number;
   notApplicable: number;
   toBeHandled: number;
   notImplemented: number;
   implemented: number;
+}
+export interface GlobalCoverage {
+  total: number;
+  attached: number;
+  unattached: number;
 }
 
 export interface LibraryList {
@@ -57,7 +80,7 @@ export interface LibraryList {
   total: number;
   page: number;
   pageSize: number;
-  coverage: Coverage;
+  coverage: PairCoverage | GlobalCoverage;
 }
 
 export interface LibraryMeta {
@@ -66,7 +89,10 @@ export interface LibraryMeta {
 }
 
 export interface LibraryQuery {
-  pairId: string;
+  /** Omit for the global list. */
+  pairId?: string;
+  /** Global list only. */
+  attached?: 'yes' | 'no';
   scope?: LibraryScope;
   transactionType?: string;
   function?: LibraryFunction;
@@ -101,8 +127,11 @@ export interface FromErrorsResult {
   created: number;
   linked: number;
   ignored: number;
-  newlyHandled: number;
-  keptNotApplicable: number;
+}
+
+export interface AttachResult {
+  items: { id: string; result: 'attached' | 'unchanged' | 'skipped'; attached: number; reason?: string }[];
+  attached: number;
 }
 
 export interface ErrorLink {
@@ -159,9 +188,14 @@ export const libraryService = {
 
   /** "Link to existing": attaches errors to a chosen use case instead of creating a new one. */
   linkErrors: (id: string, migrationId: string, errorLogIds: string[]) =>
-    apiClient.post<{ linked: number; pairDecision: LibraryDecision }>(`${base}/${id}/link-errors`, { migrationId, errorLogIds }).then((r) => r.data),
+    apiClient.post<{ linked: number; pairDecision: LibraryDecision | null }>(`${base}/${id}/link-errors`, { migrationId, errorLogIds }).then((r) => r.data),
 
   remove: (id: string) => apiClient.delete<void>(`${base}/${id}`).then((r) => r.data),
+  /** Permanent: also removes every pair's decision and solution and the links to logged errors. */
+  purge: (id: string) =>
+    apiClient
+      .delete<{ id: string; title: string; wasDeleted: boolean; pairs: number; errors: number }>(`${base}/${id}/permanent`)
+      .then((r) => r.data),
   restore: (id: string) => apiClient.post<LibraryUseCase>(`${base}/${id}/restore`).then((r) => r.data),
 
   setDecision: (id: string, pairId: string, decision: LibraryDecision | null, expectedUpdatedAt?: string) =>
@@ -169,6 +203,14 @@ export const libraryService = {
 
   setTech: (id: string, pairId: string, techStatus: LibraryTech, expectedUpdatedAt?: string) =>
     apiClient.put(`${base}/${id}/pairs/${pairId}/tech`, { techStatus, expectedUpdatedAt }).then((r) => r.data),
+
+  /** Adds use cases to pairs; pairs that already had one keep their decision and solution. */
+  attach: (ids: string[], pairIds: string[], decision: LibraryDecision = 'ToBeHandled') =>
+    apiClient.post<AttachResult>(`${base}/attach`, { ids, pairIds, decision }).then((r) => r.data),
+
+  /** This pair's own solution; null or '' goes back to the library solution. */
+  setPairSolution: (id: string, pairId: string, solution: string | null, expectedUpdatedAt?: string) =>
+    apiClient.put(`${base}/${id}/pairs/${pairId}/solution`, { solution, expectedUpdatedAt }).then((r) => r.data),
 
   bulk: (field: 'decision' | 'tech', pairId: string, ids: string[], value: string | null) =>
     apiClient.post<BulkResult>(`${base}/bulk`, { field, pairId, ids, value }).then((r) => r.data),

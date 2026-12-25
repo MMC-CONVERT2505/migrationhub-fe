@@ -4,6 +4,9 @@ const PANEL_ROLES = ['admin', 'developer', 'op_team'];
 export const hasPanelRole = (roles?: string[]): boolean =>
   Array.isArray(roles) && roles.some((r) => PANEL_ROLES.includes(String(r).toLowerCase()));
 
+/** Marks a section only a super admin may open, whatever a role's permissions say. */
+export const SUPER_ADMIN_ONLY = 'super-admin-only';
+
 /** Permission each admin section needs. Admins pass every check, so only restricted roles (e.g. Developer) see less. */
 const PATH_PERMISSION: Record<string, string> = {
   '/admin': 'migration.read',
@@ -23,16 +26,14 @@ const PATH_PERMISSION: Record<string, string> = {
   '/admin/inquiries': 'admin.read',
   '/admin/faqs': 'faq.read',
   '/admin/use-cases': 'use-case.read',
-  // Any one of these opens Settings; each tool below still needs its own.
-  '/admin/settings': 'migration-cleaner.read|help-request-cleaner.read',
-  '/admin/settings/migration-cleaner': 'migration-cleaner.read',
-  '/admin/settings/help-request-cleaner': 'help-request-cleaner.read',
+  // The cleaners delete data for good: super admins only (the API refuses everyone else too).
+  '/admin/settings': SUPER_ADMIN_ONLY,
   '/admin/faqs/new': 'faq.write',
 };
 
-/** Whether `can` satisfies a permissionForPath result ("a|b" means either). */
-export const isAllowed = (needed: string | null, can: (permission: string) => boolean): boolean =>
-  !needed || needed.split('|').some(can);
+/** Whether `can` satisfies a permissionForPath result ("a|b" means either); SUPER_ADMIN_ONLY needs a super admin. */
+export const isAllowed = (needed: string | null, can: (permission: string) => boolean, isSuperAdmin = false): boolean =>
+  !needed || (needed === SUPER_ADMIN_ONLY ? isSuperAdmin : needed.split('|').some(can));
 
 /** The permission a page needs: the most specific matching section, or null for an unlisted path. */
 export const permissionForPath = (pathname: string): string | null => {

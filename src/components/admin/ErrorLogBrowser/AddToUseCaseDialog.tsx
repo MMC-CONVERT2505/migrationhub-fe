@@ -16,11 +16,10 @@ const describe = (r: FromErrorsResult): string => {
   const parts = [
     r.created && `${countLabel(r.created, 'new use case')} will be created`,
     r.linked && `${r.linked} already in the library (linked, not added again)`,
-    r.newlyHandled && `${r.newlyHandled} will be set to To be handled for this pair`,
-    r.keptNotApplicable && `${r.keptNotApplicable} marked Not applicable for this pair (stays that way)`,
-    r.ignored && `${r.ignored} skipped (deleted use case: restore it in Use Cases)`,
+    r.ignored && `${r.ignored} matches a deleted use case and would be skipped`,
   ].filter(Boolean);
-  return parts.join(' · ') || 'Nothing to add';
+  if (!parts.length) return 'Nothing to add';
+  return r.created + r.linked > 0 ? `${parts.join(' · ')}. Saved to the global list only: add it to migration pairs from Use cases.` : `${parts.join(' · ')}.`;
 };
 
 type Candidate = MatchItem & { exact: boolean };
@@ -28,8 +27,8 @@ type Candidate = MatchItem & { exact: boolean };
 /**
  * The six-input panel: scope, transaction type, function, field, use case, solution. Starts from what the error
  * says and previews on the server what saving would do. If the same case already exists, or a similar one does,
- * it offers "Link to existing" instead of creating a duplicate. Saving sets this migration's pair to To be handled;
- * other pairs are not touched.
+ * it offers "Link to existing" instead of creating a duplicate. Use cases are global: saving adds it to no
+ * migration pair (this migration's pair is only recorded as where it came from).
  */
 export const AddToUseCaseDialog: React.FC<{ target: Target; useCases: UseCaseLinks; onClose: () => void }> = ({ target, useCases, onClose }) => {
   const single = target.kind === 'error' ? target.entry : null;
@@ -126,9 +125,23 @@ export const AddToUseCaseDialog: React.FC<{ target: Target; useCases: UseCaseLin
     if (Object.keys(errors).length || submitting) return;
     setSubmitting(true);
     onClose();
-    if (single && linking) await useCases.linkError(single.id, choice);
+    if (single && linking) await useCases.linkError(single.id, choice, candidates.find((c) => c.id === choice)?.title ?? 'Use case');
     else if (single) await useCases.addErrors(single.id, body());
     else await useCases.addFunction(functionId, body());
+  };
+
+  // Deleted cases the same wording maps to: adding would skip them, so offer to bring them back.
+  const deleted = useMemo(() => {
+    const m = new Map((preview?.items ?? []).filter((i) => i.result === 'ignored').map((i) => [i.useCaseId, i.title]));
+    return [...m].map(([id, t]) => ({ id, title: t }));
+  }, [preview]);
+  const nothingToDo = !!preview && preview.created + preview.linked === 0;
+  const restore = async () => {
+    setTouched(true);
+    if (Object.keys(errors).length || submitting) return;
+    setSubmitting(true);
+    onClose();
+    await useCases.restoreAndAdd(single ? { errorLogId: single.id } : { functionId }, deleted.map((d) => d.id), body());
   };
 
   const title = single ? 'Add to use case' : `Add ${countLabel((target as { errors: number }).errors, 'error')} of ${functionId}`;
@@ -169,10 +182,26 @@ export const AddToUseCaseDialog: React.FC<{ target: Target; useCases: UseCaseLin
             {previewError || (preview ? describe(preview) : classOk ? 'Checking existing use cases…' : 'Choose where this use case applies.')}
           </p>
         )}
-        {linking && <p role="status" className="text-xs rounded-lg px-3 py-2 bg-bg-light text-text-secondary">The error is attached to the chosen use case. This migration’s pair is set to To be handled unless it is already decided.</p>}
+        {!linking && deleted.length > 0 && (
+          <div role="alert" className="text-xs rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 space-y-1.5 text-amber-900">
+            <p>
+              {deleted.length === 1 ? <>This error matches the deleted use case <span className="font-semibold">“{deleted[0].title}”</span>.</> : <>These errors match {deleted.length} deleted use cases.</>}{' '}
+              {nothingToDo ? 'Adding it as is would do nothing.' : 'Those errors would be skipped.'}
+            </p>
+            <p>Restore it to add this error to it, or change the scope, transaction type or field to make it a different use case.</p>
+            {useCases.canRestore ? (
+              <button type="button" disabled={submitting} onClick={() => void restore()} className="px-2.5 py-1 font-semibold rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50">
+                Restore and add
+              </button>
+            ) : (
+              <p>Ask someone who can delete use cases to restore it on the Use cases page (Show deleted).</p>
+            )}
+          </div>
+        )}
+        {linking && <p role="status" className="text-xs rounded-lg px-3 py-2 bg-bg-light text-text-secondary">The error is attached to the chosen use case. No migration pair is changed.</p>}
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-border bg-white hover:bg-bg-light">Cancel</button>
-          <button type="button" disabled={(!linking && !preview) || submitting} onClick={submit} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
+          <button type="button" disabled={(!linking && (!preview || nothingToDo)) || submitting} onClick={submit} className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50">
             {linking ? 'Link to existing' : 'Add to use case'}
           </button>
         </div>

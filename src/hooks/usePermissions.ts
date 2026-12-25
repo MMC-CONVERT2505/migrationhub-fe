@@ -27,12 +27,14 @@ export function usePermissions() {
    * Super-admin when:
    *  • JWT type is "admin"
    *  • OR the JWT payload has no "permissions" key at all
+   *  • OR the user has the SUPER_ADMIN role (the API lets that role through every check too)
    *
    * In both cases we grant every can() call so no admin action is ever hidden.
    */
   const isSuperAdmin = useMemo(() => {
     if (!payload) return false;
     if (payload.type === 'admin') return true;
+    if (payload.roles?.includes('SUPER_ADMIN')) return true;
     return !('permissions' in payload);
   }, [payload]);
 

@@ -88,7 +88,7 @@ const ContactsPage: React.FC = () => {
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-2xl font-bold text-text-primary tracking-tight">Contacts</h1>
+        <h1 className="text-2xl font-bold text-text-primary tracking-tight">Contact Us</h1>
         <p className="mt-1 text-sm text-text-secondary">
           Enquiries submitted through the marketing-site contact form
         </p>

@@ -15,14 +15,13 @@ import {
 } from '@/api/adminMigrations';
 import { ApiError } from '@/api/client';
 import { statusMeta } from '@/constants/migrationStatus';
-import { karbonPrimaryMeta, karbonSyncMeta } from '@/constants/karbonStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
 import { PAGE_SIZE, pageForSkip, patchListParams, readListFilters, type ListPatch, type MigrationTab } from '@/utils/migrationListFilters';
 import { formatDuration, formatRecords, type RecordsTone } from '@/utils/migrationTime';
 
-const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Karbon', 'Progress', 'Duration', 'Records', 'Created', ''];
+const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Progress', 'Duration', 'Records', 'Created', ''];
 const COLUMN_HINT: Record<string, string> = {
   Duration: 'Migration run time, start to completion',
   Records: 'Migrated / total records. Hover a cell for details.\n~ = estimated from the error log.',
@@ -423,22 +422,6 @@ const MigrationsPage: React.FC = () => {
                         <span className={`px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${meta.className}`}>
                           {meta.label}
                         </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {m.karbonWorkItem ? (
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${karbonSyncMeta(m.karbonWorkItem.syncStatus).className}`}
-                            title={
-                              m.karbonWorkItem.lastError ??
-                              `${karbonPrimaryMeta(m.karbonWorkItem.primaryStatus).label} in Karbon`
-                            }
-                          >
-                            <span className={`w-1.5 h-1.5 rounded-full ${karbonSyncMeta(m.karbonWorkItem.syncStatus).dot}`} />
-                            {karbonPrimaryMeta(m.karbonWorkItem.primaryStatus).label}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-text-secondary">—</span>
-                        )}
                       </td>
                       <td className="px-4 py-3 w-40">
                         <div className="flex items-center gap-2">

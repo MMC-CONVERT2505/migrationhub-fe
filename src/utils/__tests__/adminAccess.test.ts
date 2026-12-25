@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasPanelRole, isAllowed, isOwnOnlyPath, permissionForPath } from '../adminAccess';
+import { SUPER_ADMIN_ONLY, hasPanelRole, isAllowed, isOwnOnlyPath, permissionForPath } from '../adminAccess';
 
 describe('hasPanelRole', () => {
   it('lets admin and developer roles in, ignoring case', () => {
@@ -35,14 +35,20 @@ describe('permissionForPath', () => {
 });
 
 describe('settings access', () => {
-  const only = (granted: string) => (p: string) => p === granted;
-  const open = (path: string, granted: string) => isAllowed(permissionForPath(path), only(granted));
-  it('opens Settings for either cleaner, and each tool only with its own permission', () => {
-    for (const p of ['migration-cleaner.read', 'help-request-cleaner.read']) expect(open('/admin/settings', p)).toBe(true);
-    expect(open('/admin/settings', 'migration.read')).toBe(false);
-    expect(open('/admin/settings/help-request-cleaner', 'help-request-cleaner.read')).toBe(true);
-    expect(open('/admin/settings/help-request-cleaner', 'migration-cleaner.read')).toBe(false);
-    expect(open('/admin/settings/migration-cleaner', 'help-request-cleaner.read')).toBe(false);
+  const all = () => true;
+  const paths = ['/admin/settings', '/admin/settings/migration-cleaner', '/admin/settings/help-request-cleaner'];
+  it('is for super admins only', () => {
+    for (const p of paths) {
+      expect(permissionForPath(p)).toBe(SUPER_ADMIN_ONLY);
+      expect(isAllowed(permissionForPath(p), all, true)).toBe(true);
+    }
+  });
+  it('refuses a role however many permissions it has, the cleaner ones included', () => {
+    for (const p of paths) expect(isAllowed(permissionForPath(p), all, false)).toBe(false);
+  });
+  it('leaves other sections to permissions', () => {
+    expect(isAllowed(permissionForPath('/admin/users'), (p) => p === 'users.read')).toBe(true);
+    expect(isAllowed(permissionForPath('/admin/users'), () => false, true)).toBe(false);
   });
 });
 

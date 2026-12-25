@@ -6,6 +6,7 @@ import { RouteSEO } from '@/components/seo/SEO';
 import { HashScroll } from '@/components/common/HashScroll';
 import { PairSlugGate } from '@/components/migration/PairSlugGate';
 import { AdminLayout } from '@/components/admin/AdminLayout';
+import { StepUpGate } from '@/components/admin/StepUpGate';
 import { AdminGuard } from '@/components/auth/AdminGuard';
 import { useAppStore } from '@/store/appStore';
 import { pairDetailsPath } from '@/utils/platformMap';
@@ -165,8 +166,8 @@ const App: React.FC = () => (
 
           <Route path="plans"            element={<PlansPage />} />
           <Route path="settings"         element={<SettingsPage />} />
-          <Route path="settings/migration-cleaner" element={<MigrationCleanerPage />} />
-          <Route path="settings/help-request-cleaner" element={<HelpRequestCleanerPage />} />
+          <Route path="settings/migration-cleaner" element={<StepUpGate tool="Migration Cleaner"><MigrationCleanerPage /></StepUpGate>} />
+          <Route path="settings/help-request-cleaner" element={<StepUpGate tool="Help Request Cleaner"><HelpRequestCleanerPage /></StepUpGate>} />
           <Route path="audit"            element={<AuditPage />} />
           <Route path="contacts"         element={<ContactsPage />} />
           <Route path="inquiries"        element={<InquiriesPage />} />

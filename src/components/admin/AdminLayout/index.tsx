@@ -60,15 +60,15 @@ const SidebarGroup: React.FC<{ group: NavGroup; items: NavItem[]; pathname: stri
 };
 
 export const AdminLayout: React.FC = () => {
-  const { can, ownOnly } = usePermissions();
+  const { can, ownOnly, isSuperAdmin } = usePermissions();
   const { pathname } = useLocation();
 
-  const allowed = (i: NavItem) => isAllowed(permissionForPath(i.to), can) && (!ownOnly || isOwnOnlyPath(i.to));
+  const allowed = (i: NavItem) => isAllowed(permissionForPath(i.to), can, isSuperAdmin) && (!ownOnly || isOwnOnlyPath(i.to));
   // Sections keep only the pages this user may open; a section with none is not shown at all.
   const entries = useMemo(
     () => visibleNav(allowed),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [can, ownOnly],
+    [can, ownOnly, isSuperAdmin],
   );
   // The bottom bar on phones has no room for sections: it lists the same pages flat, in sidebar order.
   const visibleItems = entries.flatMap((e) => (e.kind === 'item' ? [e.item] : e.items));
@@ -91,7 +91,7 @@ export const AdminLayout: React.FC = () => {
   const toggle = (g: NavGroup) =>
     setOpen((o) => ({ ...o, [g.id]: !o[g.id] }));
   // Hiding a nav item is not enough: a typed or bookmarked URL must be refused too.
-  const allowedHere = isAllowed(permissionForPath(pathname), can) && (!ownOnly || isOwnOnlyPath(pathname));
+  const allowedHere = isAllowed(permissionForPath(pathname), can, isSuperAdmin) && (!ownOnly || isOwnOnlyPath(pathname));
   // The dashboard totals cover every migration, so their landing page is the list of their own.
   if (ownOnly && !isOwnOnlyPath(pathname)) return <Navigate to="/admin/migrations" replace />;
 

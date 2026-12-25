@@ -4,7 +4,7 @@ import { adminErrorLogsService, type ErrorLogDetail, type ErrorLogEntry } from '
 import { ApiError } from '@/api/client';
 import { Badge, CATEGORY_META, SEVERITY_META, fmt } from './shared';
 import { AddToUseCaseDialog } from './AddToUseCaseDialog';
-import { useUseCaseLinks } from './useCaseLinks';
+import { LinkMessageText, useCaseHref, useUseCaseLinks } from './useCaseLinks';
 
 interface ErrorEntryProps {
   entry: ErrorLogEntry;
@@ -22,6 +22,7 @@ export const ErrorEntry: React.FC<ErrorEntryProps> = ({ entry: e, hideMigration,
   const [detailError, setDetailError] = useState('');
   const useCases = useUseCaseLinks();
   const msg = useCases?.message(e.id);
+  const link = useCases?.linkOf(e.id);
 
   const toggle = async () => {
     if (open) {
@@ -84,10 +85,12 @@ export const ErrorEntry: React.FC<ErrorEntryProps> = ({ entry: e, hideMigration,
           >
             {useCases.busy(e.id) ? 'Adding…' : '+ Add to use case'}
           </button>
-          {msg && (
-            <span role={msg.kind === 'error' ? 'alert' : 'status'} className={`text-[11px] max-w-[16rem] ${msg.kind === 'error' ? 'text-red-600' : 'text-text-secondary'}`}>
-              {msg.text}
-            </span>
+          {msg ? (
+            <LinkMessageText msg={msg} />
+          ) : link && (
+            <Link to={useCaseHref(link.useCaseId)} className="text-[11px] max-w-[16rem] text-blue-600 hover:underline truncate" title={link.title}>
+              In use case: {link.title}
+            </Link>
           )}
         </div>
       )}

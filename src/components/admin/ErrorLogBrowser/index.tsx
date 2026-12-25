@@ -11,7 +11,7 @@ import { ApiError } from '@/api/client';
 import { groupByModule, worstSeverity } from '@/utils/errorLogs';
 import { AddToUseCaseDialog } from './AddToUseCaseDialog';
 import { ErrorEntry } from './ErrorEntry';
-import { UseCaseLinksProvider, functionKey, useUseCaseLinks } from './useCaseLinks';
+import { LinkMessageText, UseCaseLinksProvider, functionKey, useUseCaseLinks } from './useCaseLinks';
 import { Badge, Chevron, SEVERITY_META, ago, countLabel, fmt } from './shared';
 
 export interface ErrorLogFilters {
@@ -140,9 +140,7 @@ const GroupAddButton: React.FC<{ functionId: string; errors: number }> = ({ func
       </button>
       {adding && <AddToUseCaseDialog target={{ kind: 'group', functionId, errors }} useCases={useCases} onClose={() => setAdding(false)} />}
       {msg && (
-        <span role={msg.kind === 'error' ? 'alert' : 'status'} className={`text-[11px] max-w-[18rem] ${msg.kind === 'error' ? 'text-red-600' : 'text-text-secondary'}`}>
-          {msg.text}
-        </span>
+        <LinkMessageText msg={msg} className="max-w-[18rem]" />
       )}
     </div>
   );

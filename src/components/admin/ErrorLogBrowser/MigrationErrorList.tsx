@@ -110,7 +110,7 @@ export const MigrationErrorList: React.FC<MigrationErrorListProps> = ({
     return (
       <p className="py-10 text-center text-sm text-text-secondary">
         {migrationPrefix
-          ? `No migrations starting with “${migrationPrefix}” have errors with these filters.`
+          ? `No migrations with an id starting with, or a file name containing, “${migrationPrefix}” have errors with these filters.`
           : 'No migrations have errors with these filters.'}
       </p>
     );
@@ -144,6 +144,11 @@ export const MigrationErrorList: React.FC<MigrationErrorListProps> = ({
                   >
                     <Chevron open={isOpen} />
                     <span className="text-sm font-bold text-text-primary">Migration {m.migrationId}</span>
+                    {m.fileName && (
+                      <span className="text-sm text-text-primary max-w-[20rem] truncate" title={`File: ${m.fileName}`}>
+                        {m.fileName}
+                      </span>
+                    )}
                     {hub && <Badge className={hub.className}>{hub.label}</Badge>}
                     {m.unmatched && (
                       <span className="text-[11px] text-amber-700" title="No migration in the hub has this id">⚠ not in hub</span>

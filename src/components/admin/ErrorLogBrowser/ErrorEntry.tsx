@@ -71,6 +71,11 @@ export const ErrorEntry: React.FC<ErrorEntryProps> = ({ entry: e, hideMigration,
                 Migration {e.migrationId}
               </Link>
             )}
+            {e.fileName && (
+              <span className="ml-1.5 inline-block max-w-[16rem] truncate align-bottom text-text-primary" title={`File: ${e.fileName}`}>
+                · {e.fileName}
+              </span>
+            )}
           </span>
         )}
         <span className="w-full text-xs text-text-primary break-words">{e.message}</span>

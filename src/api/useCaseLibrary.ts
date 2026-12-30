@@ -96,7 +96,8 @@ export interface LibraryQuery {
   scope?: LibraryScope;
   transactionType?: string;
   function?: LibraryFunction;
-  decision?: string;
+  /** Needs pairId. Of the use cases to be handled: yes = implemented, no = still open. */
+  handled?: 'yes' | 'no';
   techStatus?: LibraryTech;
   q?: string;
   includeDeleted?: boolean;
@@ -199,7 +200,7 @@ export const libraryService = {
   restore: (id: string) => apiClient.post<LibraryUseCase>(`${base}/${id}/restore`).then((r) => r.data),
 
   setDecision: (id: string, pairId: string, decision: LibraryDecision | null, expectedUpdatedAt?: string) =>
-    apiClient.put(`${base}/${id}/pairs/${pairId}/decision`, { decision, expectedUpdatedAt }).then((r) => r.data),
+    apiClient.put<{ status: PairStatus | null }>(`${base}/${id}/pairs/${pairId}/decision`, { decision, expectedUpdatedAt }).then((r) => r.data),
 
   setTech: (id: string, pairId: string, techStatus: LibraryTech, expectedUpdatedAt?: string) =>
     apiClient.put(`${base}/${id}/pairs/${pairId}/tech`, { techStatus, expectedUpdatedAt }).then((r) => r.data),

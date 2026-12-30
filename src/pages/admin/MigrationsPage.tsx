@@ -18,7 +18,7 @@ import { statusMeta } from '@/constants/migrationStatus';
 import { Pagination } from '@/components/admin/Pagination';
 import { SearchableSelect, type SelectOption } from '@/components/admin/SearchableSelect';
 import { clampSkip } from '@/utils/pagination';
-import { PAGE_SIZE, pageForSkip, patchListParams, readListFilters, type ListPatch, type MigrationTab } from '@/utils/migrationListFilters';
+import { groupFor, PAGE_SIZE, pageForSkip, patchListParams, readListFilters, type ListPatch, type MigrationTab } from '@/utils/migrationListFilters';
 import { formatDuration, formatRecords, type RecordsTone } from '@/utils/migrationTime';
 
 const COLUMNS = ['Migration', 'Customer', 'Order source', 'Migration runner', 'Status', 'Progress', 'Duration', 'Records', 'Created', ''];
@@ -37,11 +37,13 @@ import { dashboardQuery, filterParams, readFilter } from '@/utils/dashboardFilte
 /** The server's cap: high enough to list the whole Operation Team without typing. */
 const OPERATOR_LIMIT = 200;
 
-const TABS: { key: MigrationTab; label: string }[] = [
-  { key: 'all', label: 'All' },
-  { key: 'active', label: 'Active' },
-  { key: 'completed', label: 'Completed' },
-  { key: 'failed', label: 'Failed' },
+const TABS: { key: MigrationTab; label: string; hint: string }[] = [
+  { key: 'migrations', label: 'Migrations', hint: 'Running, partial success, completed and failed migrations' },
+  { key: 'partial_success', label: 'Partial success', hint: 'Finished with some records not migrated' },
+  { key: 'completed', label: 'Completed', hint: 'Completed, including those under review' },
+  { key: 'running', label: 'Running', hint: 'Submitting, queued or running' },
+  { key: 'failed', label: 'Failed', hint: 'Failed or cancelled' },
+  { key: 'draft', label: 'Draft & other', hint: 'Not started yet: drafts, payment, sign-in and data count steps' },
 ];
 
 const operatorToOption = (o: OperatorOption): SelectOption => ({ value: String(o.id), label: o.name, hint: o.email });
@@ -159,7 +161,7 @@ const MigrationsPage: React.FC = () => {
     return () => ctrl.abort();
   }, [pairsReload]);
 
-  const hasFilters = date.preset !== 'all' || tab !== 'all' || source !== 'all' || !!urlSearch || !!search || !!operator || !!pair || !!attention;
+  const hasFilters = date.preset !== 'all' || tab !== 'migrations' || source !== 'all' || !!urlSearch || !!search || !!operator || !!pair || !!attention;
   const clearFilters = () => { lastWritten.current = ''; setSearch(''); setParams({}, { replace: true }); };
 
   // Only the latest list request may write state: a slow earlier one must not overwrite newer filters.
@@ -182,7 +184,7 @@ const MigrationsPage: React.FC = () => {
       const res = await adminMigrationsService.list({
         from: range.from,
         to: range.to,
-        group: tab === 'all' ? undefined : tab,
+        group: groupFor({ tab, attention }),
         orderSource: source === 'all' ? undefined : source,
         search: urlSearch || undefined,
         operatorId: filters.runnerId ? Number(filters.runnerId) : undefined,
@@ -233,7 +235,7 @@ const MigrationsPage: React.FC = () => {
         {/* Toolbar */}
         <div className="px-5 py-4 border-b border-border bg-bg-light rounded-t-xl flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-text-primary">All migrations</h3>
+            <h3 className="text-sm font-bold text-text-primary">{tab === 'draft' ? 'Drafts and other statuses' : 'Migrations'}</h3>
             <p className="text-xs text-text-secondary mt-0.5">
               {total > 0 ? `${total} ${total === 1 ? 'migration' : 'migrations'}` : 'No migrations'}
             </p>
@@ -306,19 +308,27 @@ const MigrationsPage: React.FC = () => {
               <option value="MIGRATION_HUB">{ORDER_SOURCE_LABEL.MIGRATION_HUB}</option>
               <option value="APP_STORE">{ORDER_SOURCE_LABEL.APP_STORE}</option>
             </select>
-            {TABS.map((t) => (
+            <div role="group" aria-label="Status" className="flex flex-wrap gap-2">
+            {TABS.map((t) => {
+              // An attention filter overrides the default tab, so that tab is not what is shown.
+              const active = tab === t.key && !(attention && t.key === 'migrations');
+              return (
               <button
                 key={t.key}
-                onClick={() => update({ tab: t.key })}
+                title={t.hint}
+                aria-pressed={active}
+                onClick={() => update(t.key === 'migrations' ? { tab: t.key, attention: undefined } : { tab: t.key })}
                 className={`px-3 py-1 text-xs font-semibold rounded-full transition-colors ${
-                  tab === t.key
+                  active
                     ? 'bg-blue-600 text-white'
                     : 'bg-bg-light text-text-secondary hover:text-text-primary border border-border'
                 }`}
               >
                 {t.label}
               </button>
-            ))}
+              );
+            })}
+            </div>
             {hasFilters && (
               <button onClick={clearFilters} className="px-2 py-1 text-xs font-semibold text-blue-600 hover:underline">
                 Clear filters
@@ -363,6 +373,14 @@ const MigrationsPage: React.FC = () => {
                     {dateError ? 'Complete the date range to see results' : urlSearch
                       ? `No migrations match “${urlSearch}”`
                       : hasFilters ? 'No migrations match the selected filters' : 'No migrations to show'}
+                    {!dateError && !error && urlSearch && (
+                      <button
+                        onClick={() => update({ tab: tab === 'draft' ? 'migrations' : 'draft', attention: undefined })}
+                        className="block mx-auto mt-2 text-xs font-semibold text-blue-600 hover:underline"
+                      >
+                        {tab === 'draft' ? 'Search in Migrations' : 'Search in Draft & other'}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (

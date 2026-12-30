@@ -26,6 +26,14 @@ import { ClassificationFields, emptyForm, fieldClass, toInput, validateForm, typ
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const PAGE_SIZE = 50;
+/** The accountant's two choices, for the filter (in the URL as `decision`) and the column. Handled = implemented. */
+const HANDLING = {
+  ToBeHandled: { label: 'To be handled', handled: 'no', tech: 'NotImplemented' },
+  Handled: { label: 'Handled', handled: 'yes', tech: 'Implemented' },
+} as const;
+type Handling = keyof typeof HANDLING;
+/** Anything else (an old link such as decision=NotApplicable) is no filter. */
+const readHandled = (raw: string | null) => (raw === 'ToBeHandled' || raw === 'Handled' ? raw : '');
 const smallSelect = 'px-2 py-1 text-xs border border-border rounded-md bg-white max-w-[10.5rem] disabled:opacity-60 disabled:cursor-not-allowed';
 
 type Dialog =
@@ -298,6 +306,7 @@ const UseCaseLibraryPage: React.FC = () => {
   // No pair = the global list of every use case.
   const pairId = params.get('pair') ?? '';
   const pair = pairs.find((p) => p.id === pairId);
+  const handled = pairId ? readHandled(params.get('decision')) : '';
   const q: LibraryQuery = useMemo(
     () => ({
       pairId: pairId || undefined,
@@ -305,7 +314,7 @@ const UseCaseLibraryPage: React.FC = () => {
       scope: (params.get('scope') as LibraryScope) || undefined,
       transactionType: params.get('txn') || undefined,
       function: (params.get('fn') as LibraryQuery['function']) || undefined,
-      decision: (pairId && params.get('decision')) || undefined,
+      handled: handled ? HANDLING[handled].handled : undefined,
       techStatus: (pairId && (params.get('tech') as LibraryTech)) || undefined,
       q: params.get('q') || undefined,
       includeDeleted: params.get('deleted') === '1' || undefined,
@@ -314,7 +323,7 @@ const UseCaseLibraryPage: React.FC = () => {
       page: Number(params.get('page')) || 1,
       pageSize: PAGE_SIZE,
     }),
-    [params, pairId],
+    [params, pairId, handled],
   );
   const qKey = JSON.stringify(q);
 
@@ -372,11 +381,17 @@ const UseCaseLibraryPage: React.FC = () => {
     await load(); // show what is true now
   };
 
-  const changeDecision = (u: LibraryUseCase, value: string) =>
+  /** The decision column: Handled / To be handled are stored as the tech status of a use case to be handled. */
+  const changeHandling = (u: LibraryUseCase, value: Handling) =>
     withBusy(u.id, async () => {
       try {
-        await libraryService.setDecision(u.id, pairId, (value || null) as LibraryDecision | null, u.pairStatus?.updatedAt);
-        flash('ok', value === 'ToBeHandled' ? 'Sent to tech as Not implemented' : 'Decision saved');
+        let seen = u.pairStatus?.updatedAt;
+        // A "Not applicable" row has no tech status until it is decided again.
+        if (u.pairStatus?.decision !== 'ToBeHandled') seen = (await libraryService.setDecision(u.id, pairId, 'ToBeHandled', seen)).status?.updatedAt;
+        const tech = HANDLING[value].tech;
+        // Deciding starts at Not implemented, so only Handled needs the second step there.
+        if (u.pairStatus?.decision === 'ToBeHandled' || tech === 'Implemented') await libraryService.setTech(u.id, pairId, tech, seen);
+        flash('ok', `Marked as ${HANDLING[value].label.toLowerCase()}`);
         await load();
       } catch (e) { await failure(e, 'Could not save the decision.'); }
     });
@@ -419,7 +434,7 @@ const UseCaseLibraryPage: React.FC = () => {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const page = q.page ?? 1;
   const typeLabel = (k: string | null) => (k ? (meta?.transactionTypes.find((t) => t.key === k)?.label ?? k) : null);
-  const anyFilter = ['scope', 'txn', 'fn', 'decision', 'tech', 'attached', 'q', 'deleted', 'grp'].some((k) => params.get(k));
+  const anyFilter = !!handled || ['scope', 'txn', 'fn', 'tech', 'attached', 'q', 'deleted', 'grp'].some((k) => params.get(k));
   const cols = pairId ? 11 : 10;
   const th = (label: string, key?: NonNullable<LibraryQuery['sort']>) => (
     <th scope="col" className="px-3 py-2 text-left text-xs font-medium text-text-secondary whitespace-nowrap" aria-sort={key && q.sort === key ? (q.dir === 'desc' ? 'descending' : 'ascending') : undefined}>
@@ -478,8 +493,8 @@ const UseCaseLibraryPage: React.FC = () => {
         </select>
         {pairId ? (
           <>
-            <select aria-label="Accountant decision" className={`${fieldClass} !w-auto`} value={params.get('decision') ?? ''} onChange={(e) => patch({ decision: e.target.value })}>
-              <option value="">Any decision</option>{Object.entries(DECISION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <select aria-label="Accountant decision" className={`${fieldClass} !w-auto`} value={handled} onChange={(e) => patch({ decision: e.target.value })}>
+              <option value="">Any decision</option>{Object.entries(HANDLING).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
             <select aria-label="Tech status" className={`${fieldClass} !w-auto`} value={params.get('tech') ?? ''} onChange={(e) => patch({ tech: e.target.value })}>
               <option value="">Any tech status</option>{Object.entries(TECH_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -582,16 +597,12 @@ const UseCaseLibraryPage: React.FC = () => {
                   <td className="px-3 py-2 text-xs max-w-[12rem]"><OriginList origin={u.origin} /></td>
                   {!pairId && (
                     <td className="px-3 py-2 max-w-[16rem]">
-                      <div className="flex flex-wrap gap-1">
-                        {u.pairs.map((p) => (
-                          <Pill key={p.pairId} className={p.decision === 'NotApplicable' ? 'bg-gray-100 text-gray-600' : p.techStatus === 'Implemented' ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-700'}>
-                            <span title={`${DECISION_LABEL[p.decision]}${p.techStatus ? ` · ${TECH_LABEL[p.techStatus]}` : ''}`}>{p.pair.displayName}</span>
-                          </Pill>
-                        ))}
-                        {u.pairs.length === 0 && <span className="text-xs text-amber-700">Not in any pair</span>}
-                      </div>
+                      {/* Count only: the names are in the use case's detail panel. */}
+                      {u.pairs.length === 0
+                        ? <span className="text-xs text-amber-700">Not in any pair</span>
+                        : <span className="text-xs text-text-secondary">{u.pairs.length} pair{u.pairs.length === 1 ? '' : 's'}</span>}
                       {canDecide && !deleted && u.pairs.length < pairs.length && (
-                        <button type="button" className="mt-1 text-[11px] font-semibold text-orange-600 underline" onClick={() => setDialog({ kind: 'attach', ids: [u.id], has: u.pairs.map((p) => p.pairId) })}>+ Add to pair</button>
+                        <button type="button" className="block mt-1 text-[11px] font-semibold text-orange-600 underline" onClick={() => setDialog({ kind: 'attach', ids: [u.id], has: u.pairs.map((p) => p.pairId) })}>+ Add to pair</button>
                       )}
                       {canDelete && (deleted ? (
                         <>
@@ -603,8 +614,14 @@ const UseCaseLibraryPage: React.FC = () => {
                   )}
                   {pairId && <>
                   <td className="px-3 py-2">
-                    <select aria-label={`Decision for ${u.title}`} className={smallSelect} disabled={!canDecide || deleted || rowBusy} value={s?.decision ?? ''} onChange={(e) => void changeDecision(u, e.target.value)}>
-                      {Object.entries(DECISION_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    <select aria-label={`Decision for ${u.title}`} className={smallSelect}
+                      disabled={!(s?.decision === 'ToBeHandled' ? canTech : canDecide) || deleted || rowBusy}
+                      title={s?.decision === 'ToBeHandled' && !canTech ? 'Needs the tech status permission' : undefined}
+                      value={s?.decision !== 'ToBeHandled' ? '' : s.techStatus === 'Implemented' ? 'Handled' : 'ToBeHandled'}
+                      onChange={(e) => void changeHandling(u, e.target.value as Handling)}>
+                      {/* Only shown on rows already set to it, so they never look like something else. */}
+                      {s?.decision !== 'ToBeHandled' && <option value="" disabled>{DECISION_LABEL.NotApplicable}</option>}
+                      {Object.entries(HANDLING).map(([k, v]) => <option key={k} value={k} disabled={k === 'Handled' && !canTech}>{v.label}</option>)}
                     </select>
                     {canDecide && !deleted && <button type="button" className="block mt-1 text-[11px] text-red-600 underline" onClick={() => setDialog({ kind: 'remove', ids: [u.id] })}>Remove from pair</button>}
                   </td>

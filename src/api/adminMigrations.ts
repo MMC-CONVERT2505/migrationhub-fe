@@ -18,7 +18,8 @@ export type MigrationStatus =
   | 'DATA_COUNT_PENDING' | 'DATA_COUNT_READY' | 'SUBMITTING' | 'QUEUED' | 'RUNNING'
   | 'PARTIAL_SUCCESS' | 'UNDER_REVIEW' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
 
-export type MigrationStatusGroup = 'active' | 'completed' | 'failed';
+/** `migrations` is every status that started or ended; `draft` is all the others. */
+export type MigrationStatusGroup = 'migrations' | 'partial_success' | 'completed_only' | 'running' | 'failed' | 'draft';
 
 interface PairLogo { image: string; name: string }
 

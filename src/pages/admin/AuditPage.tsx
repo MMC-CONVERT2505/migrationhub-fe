@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ActivityFeed } from '@/components/admin/ActivityFeed';
-import { BarChart, DonutChart } from '@/components/admin/Charts';
+import { BarChart } from '@/components/admin/Charts';
 import { analyticsService, activitiesService } from '@/api/admin';
 import { principalLabel, principalSubLabel } from '@/utils/format';
 import { Pagination } from '@/components/admin/Pagination';
@@ -9,7 +9,6 @@ import { clampSkip } from '@/utils/pagination';
 import type {
   ActivityItem,
   AnalyticsOutcomes,
-  AnalyticsSummary,
   AuditLogItem,
   AuditLogLevel,
   PrincipalType,
@@ -60,7 +59,6 @@ const AuditPage: React.FC = () => {
   const [auditTotal, setAuditTotal] = useState(0);
   const [auditLoading, setAuditLoading] = useState(true);
 
-  const [summary, setSummary]   = useState<AnalyticsSummary | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [outcomes, setOutcomes] = useState<AnalyticsOutcomes | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -97,11 +95,10 @@ const AuditPage: React.FC = () => {
   // ── Load stats + activity feed ───────────────────────────────────────────────
   useEffect(() => {
     Promise.all([
-      analyticsService.getSummary(),
       analyticsService.getActivity(20),
       analyticsService.getOutcomes(),
     ])
-      .then(([s, a, o]) => { setSummary(s); setActivity(a.items); setOutcomes(o); })
+      .then(([a, o]) => { setActivity(a.items); setOutcomes(o); })
       .catch(() => {})
       .finally(() => setStatsLoading(false));
 
@@ -110,17 +107,6 @@ const AuditPage: React.FC = () => {
     10_000);
     return () => clearInterval(timer);
   }, []);
-
-  // ── Summary cards ────────────────────────────────────────────────────────────
-  const summaryStats = summary
-    ? [
-        { label: 'Total Migrations', value: summary.totalMigrations.toLocaleString(),  change: summary.totalDelta.label,       positive: summary.totalDelta.positive },
-        { label: 'Success Rate',      value: `${summary.successRate}%`,                 change: summary.successRateDelta.label,  positive: summary.successRateDelta.positive },
-        { label: 'Active Now',        value: String(summary.activeNow),                 change: summary.activeNowDelta.label,    positive: summary.activeNowDelta.positive },
-        { label: 'Avg Duration',      value: `${summary.avgDurationMinutes} min`,        change: summary.avgDurationDelta.label,  positive: summary.avgDurationDelta.positive },
-      ]
-    : Array(4).fill(null);
-
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
@@ -132,39 +118,8 @@ const AuditPage: React.FC = () => {
         </p>
       </div>
 
-      {/* Summary stats */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        {summaryStats.map((s, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.06 }}
-            className="bg-white border border-border rounded-xl p-4 shadow-card"
-          >
-            {statsLoading || !s ? (
-              <div className="space-y-2 animate-pulse">
-                <div className="h-3 bg-bg-lighter rounded w-3/4" />
-                <div className="h-7 bg-bg-lighter rounded w-1/2" />
-                <div className="h-4 bg-bg-lighter rounded w-2/3" />
-              </div>
-            ) : (
-              <>
-                <p className="text-xs font-semibold text-text-secondary uppercase tracking-wide mb-2">{s.label}</p>
-                <p className="text-3xl font-bold text-text-primary tracking-tight leading-none mb-2">{s.value}</p>
-                <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full ${s.positive ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
-                  {s.positive ? '↑' : '↓'} {s.change}
-                </span>
-              </>
-            )}
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Charts */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
+      <div className="mb-6">
         <BarChart outcomes={outcomes} loading={statsLoading} />
-        <DonutChart outcomes={outcomes} loading={statsLoading} />
       </div>
 
       {/* Audit log table */}

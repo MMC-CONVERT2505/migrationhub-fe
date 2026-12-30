@@ -5,8 +5,17 @@ export const SEARCH_MAX = 100;
 /** Longest list query string accepted back from navigation state. */
 const RETURN_MAX = 600;
 
-export type MigrationTab = 'all' | MigrationStatusGroup;
-const TABS: readonly MigrationTab[] = ['all', 'active', 'completed', 'failed'];
+export type MigrationTab = 'migrations' | 'partial_success' | 'completed' | 'running' | 'failed' | 'draft';
+/** The server's group for each tab. Its own `completed` also counts partial success. */
+const TAB_GROUP: Record<MigrationTab, MigrationStatusGroup> = {
+  migrations: 'migrations',
+  partial_success: 'partial_success',
+  completed: 'completed_only',
+  running: 'running',
+  failed: 'failed',
+  draft: 'draft',
+};
+const TABS = Object.keys(TAB_GROUP) as MigrationTab[];
 const SOURCES: readonly OrderSource[] = ['MIGRATION_HUB', 'APP_STORE'];
 
 export interface MigrationListFilters {
@@ -32,7 +41,7 @@ export function readListFilters(params: URLSearchParams): MigrationListFilters {
   const runner = positiveInt(params.get('runner'));
   const page = positiveInt(params.get('page'));
   return {
-    tab: TABS.includes(tab) ? tab : 'all',
+    tab: TABS.includes(tab) ? tab : 'migrations',
     source: SOURCES.includes(source) ? source : 'all',
     search: (params.get('q') ?? '').trim().slice(0, SEARCH_MAX),
     runnerId: runner ? String(runner) : undefined,
@@ -42,10 +51,17 @@ export function readListFilters(params: URLSearchParams): MigrationListFilters {
   };
 }
 
+/**
+ * The status group to ask for. An attention filter picks its own statuses (a stuck migration may still be
+ * counting data), so the default tab must not narrow it.
+ */
+export const groupFor = ({ tab, attention }: Pick<MigrationListFilters, 'tab' | 'attention'>): MigrationStatusGroup | undefined =>
+  attention && tab === 'migrations' ? undefined : TAB_GROUP[tab];
+
 /** A change to the query string: a string sets the key, `undefined` removes it. */
 export type ListPatch = Partial<Record<'tab' | 'source' | 'q' | 'runner' | 'pair' | 'attention' | 'page', string | undefined>>;
 
-const DEFAULTS: ListPatch = { tab: 'all', source: 'all' };
+const DEFAULTS: ListPatch = { tab: 'migrations', source: 'all' };
 
 /**
  * The query string after a patch. Defaults are left out to keep URLs short, unrelated keys

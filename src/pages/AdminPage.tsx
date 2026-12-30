@@ -1,19 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { KPICards } from '@/components/admin/KPICards';
 import { MigrationTable } from '@/components/admin/MigrationTable';
 import { ActivityFeed } from '@/components/admin/ActivityFeed';
 import { DashboardFilters } from '@/components/admin/DashboardFilters';
-import { NeedsAttention } from '@/components/admin/NeedsAttention';
-import { TrendChart } from '@/components/admin/TrendChart';
-import { BarChart, DonutChart } from '@/components/admin/Charts';
+import { PairMetricChart } from '@/components/admin/PairMetricChart';
+import { BarChart } from '@/components/admin/Charts';
 import type { SelectOption } from '@/components/admin/SearchableSelect';
 import { analyticsService } from '@/api/admin';
 import { adminMigrationsService } from '@/api/adminMigrations';
 import { dashboardQuery, filterParams, readFilter, type DashboardFilter } from '@/utils/dashboardFilter';
 import { outcomesFromPairs } from '@/utils/outcomes';
-import type { ActivityItem, AnalyticsAttention, AnalyticsPair, AnalyticsSummary, AnalyticsTrend } from '@/types/api';
+import { processingTimeRows, rangeLabel, successRateRows } from '@/utils/pairMetrics';
+import type { ActivityItem, AnalyticsPair } from '@/types/api';
 
 const ACTIVITY_KEY = 'mmc.admin.activityOpen';
 
@@ -24,13 +23,10 @@ const readActivityOpen = () => {
 interface Stats {
   /** The filter these numbers belong to: numbers for another filter are never shown. */
   key: string;
-  summary: AnalyticsSummary | null;
   pairs: AnalyticsPair[] | null;
-  trend: AnalyticsTrend | null;
 }
 
-const NO_STATS: Stats = { key: '', summary: null, pairs: null, trend: null };
-const NO_FAILURES = { numbers: false, trend: false };
+const NO_STATS: Stats = { key: '', pairs: null };
 
 const AdminDashboard: React.FC = () => {
   const [params, setParams] = useSearchParams();
@@ -40,11 +36,8 @@ const AdminDashboard: React.FC = () => {
   const setFilter = (next: DashboardFilter) => setParams(filterParams(next), { replace: true });
 
   const [stats, setStats] = useState<Stats>(NO_STATS);
-  const [failed, setFailed] = useState(NO_FAILURES);
+  const [failed, setFailed] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-
-  const [attention, setAttention] = useState<{ pairId: string; data: AnalyticsAttention } | null>(null);
-  const [attentionFailed, setAttentionFailed] = useState(false);
 
   const [activity, setActivity] = useState<ActivityItem[]>([]);
   const [activityLoading, setActivityLoading] = useState(true);
@@ -74,44 +67,25 @@ const AdminDashboard: React.FC = () => {
     return () => ctrl.abort();
   }, [pairsReload]);
 
-  // The backlog depends on the pair only, so an unfinished date range never hides it.
-  useEffect(() => {
-    let stale = false;
-    const pairId = filter.pairId;
-    setAttentionFailed(false);
-    const load = () =>
-      analyticsService.getAttention(pairId || undefined).then(
-        (data) => { if (!stale) { setAttention({ pairId, data }); setAttentionFailed(false); } },
-        () => { if (!stale) setAttentionFailed(true); },
-      );
-    load();
-    const timer = setInterval(load, 30_000);
-    return () => { stale = true; clearInterval(timer); };
-  }, [filter.pairId]);
-
-  // KPIs, table and trend refresh every 30 s. Each part fails on its own.
+  // Every chart and the table come from the pair rows, refreshed every 30 s.
   useEffect(() => {
     if (filterError) return;
     let stale = false;
     const key = filterKey;
-    setFailed(NO_FAILURES);
+    setFailed(false);
     const load = () => {
       // Rebuilt each time so "today" moves on past midnight.
       const { query } = dashboardQuery(readFilter(new URLSearchParams(key)));
       if (!query) return;
-      const apply = (part: keyof typeof NO_FAILURES, request: Promise<Partial<Stats>>) =>
-        request.then(
-          (data) => {
-            if (stale) return;
-            setStats((s) => ({ ...(s.key === key ? s : NO_STATS), ...data, key }));
-            setFailed((f) => ({ ...f, [part]: false }));
-            if (part === 'numbers') setLastUpdated(new Date());
-          },
-          () => { if (!stale) setFailed((f) => ({ ...f, [part]: true })); },
-        );
-      apply('numbers', Promise.all([analyticsService.getSummary(query), analyticsService.getPairs(query)])
-        .then(([summary, pairs]) => ({ summary, pairs: pairs.pairs })));
-      apply('trend', analyticsService.getTrend(query).then((trend) => ({ trend })));
+      analyticsService.getPairs(query).then(
+        ({ pairs }) => {
+          if (stale) return;
+          setStats({ key, pairs });
+          setFailed(false);
+          setLastUpdated(new Date());
+        },
+        () => { if (!stale) setFailed(true); },
+      );
     };
     load();
     const timer = setInterval(load, 30_000);
@@ -137,10 +111,11 @@ const AdminDashboard: React.FC = () => {
     try { localStorage.setItem(ACTIVITY_KEY, next ? '1' : '0'); } catch { /* private window */ }
   };
 
-  const current = stats.key === filterKey ? stats : NO_STATS;
-  const failing = failed.numbers || failed.trend || attentionFailed || activityFailed;
-  const loadingNumbers = !current.summary && !failed.numbers && !filterError;
-  const outcomes = current.pairs ? outcomesFromPairs(current.pairs) : null;
+  const { pairs } = stats.key === filterKey ? stats : NO_STATS;
+  const failing = (failed && !filterError) || activityFailed;
+  const loading = !pairs;
+  const outcomes = pairs ? outcomesFromPairs(pairs) : null;
+  const period = rangeLabel(filter);
 
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
@@ -175,18 +150,33 @@ const AdminDashboard: React.FC = () => {
         error={filterError}
       />
 
-      <NeedsAttention data={attention?.pairId === filter.pairId ? attention.data : null} failed={attentionFailed} pairId={filter.pairId} />
-
-      {!filterError && (
+      {filterError ? null : failed && !pairs ? (
+        <div role="alert" className="mb-5 px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          Could not load the migration numbers. Trying again every 30 seconds.
+        </div>
+      ) : (
         <>
-          <KPICards data={current.summary} loading={loadingNumbers} />
-          <TrendChart trend={current.trend} failed={failed.trend} />
-          <div className="mb-5">
-            <MigrationTable pairs={current.pairs ?? []} loading={loadingNumbers} />
-          </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-5">
-            <BarChart outcomes={outcomes} loading={loadingNumbers} />
-            <DonutChart outcomes={outcomes} loading={loadingNumbers} />
+            <PairMetricChart
+              title="Migration Success Rate"
+              subtitle={`Completed out of all migrations created, ${period}`}
+              rows={successRateRows(pairs ?? [])}
+              loading={loading}
+              emptyText="No migrations were created for this selection."
+            />
+            <PairMetricChart
+              title="Migration Processing Time"
+              subtitle={`Average time from start to completion, migrations created ${period}`}
+              rows={processingTimeRows(pairs ?? [])}
+              loading={loading}
+              emptyText="No migrations have finished for this selection."
+            />
+          </div>
+          <div className="mb-5">
+            <MigrationTable pairs={pairs ?? []} loading={loading} />
+          </div>
+          <div className="mb-5">
+            <BarChart outcomes={outcomes} loading={loading} />
           </div>
         </>
       )}

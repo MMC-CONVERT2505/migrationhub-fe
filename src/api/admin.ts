@@ -4,9 +4,6 @@ import type {
   AdminProfile,
   AnalyticsOutcomes,
   AnalyticsPair,
-  AnalyticsSummary,
-  AnalyticsTrend,
-  AnalyticsAttention,
   ApiResponse,
   AuditLogItem,
   AuthenticateAdminRequest,
@@ -56,35 +53,12 @@ function expectShape<T>(data: T, ok: (d: any) => boolean, what: string): T {
   return data;
 }
 
-const isDelta = (d: any) => d && typeof d.label === 'string';
-const isSummary = (d: any) =>
-  d && ['totalMigrations', 'successRate', 'activeNow', 'avgDurationMinutes'].every((k) => typeof d[k] === 'number') &&
-  [d.totalDelta, d.successRateDelta, d.activeNowDelta, d.avgDurationDelta].every(isDelta);
-
 export const analyticsService = {
-  /** KPI stat cards. Cache: 30 s. */
-  getSummary: (params?: DashboardQuery) =>
-    apiClient
-      .get<AnalyticsSummary>('/admin/analytics/summary', { params })
-      .then((r) => expectShape(r.data, isSummary, 'summary')),
-
   /** Pair-by-pair breakdown table. Cache: 30 s. */
   getPairs: (params?: DashboardQuery) =>
     apiClient
       .get<{ pairs: AnalyticsPair[] }>('/admin/analytics/pairs', { params })
       .then((r) => expectShape(r.data, (d) => Array.isArray(d?.pairs), 'pairs')),
-
-  /** Orders created per day, week or month. Cache: 30 s. */
-  getTrend: (params?: DashboardQuery) =>
-    apiClient
-      .get<AnalyticsTrend>('/admin/analytics/trend', { params })
-      .then((r) => expectShape(r.data, (d) => Array.isArray(d?.points), 'trend')),
-
-  /** Current backlog; never limited by date. */
-  getAttention: (pairId?: string) =>
-    apiClient
-      .get<AnalyticsAttention>('/admin/analytics/attention', { params: pairId ? { pairId } : undefined })
-      .then((r) => expectShape(r.data, (d) => ['failed', 'stuck', 'qaPending', 'karbonFailed'].every((k) => typeof d?.[k] === 'number'), 'attention')),
 
   /** Live activity feed. Cache: 10 s. */
   getActivity: (limit = 20) =>
@@ -92,7 +66,7 @@ export const analyticsService = {
       .get<{ items: ActivityItem[] }>('/admin/analytics/activity', { params: { limit } })
       .then((r) => expectShape(r.data, (d) => Array.isArray(d?.items), 'activity')),
 
-  /** Donut + bar chart data. Cache: 30 s. */
+  /** Bar chart data. Cache: 30 s. */
   getOutcomes: () =>
     apiClient
       .get<AnalyticsOutcomes>('/admin/analytics/outcomes')

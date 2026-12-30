@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PAGE_SIZE, pageForSkip, patchListParams, readListFilters, safeReturnSearch } from '../migrationListFilters';
+import { groupFor, PAGE_SIZE, pageForSkip, patchListParams, readListFilters, safeReturnSearch } from '../migrationListFilters';
 
 const read = (qs: string) => readListFilters(new URLSearchParams(qs));
 
 describe('readListFilters', () => {
   it('defaults to no filters', () => {
-    expect(read('')).toEqual({ tab: 'all', source: 'all', search: '', runnerId: undefined, pairId: undefined, attention: undefined, skip: 0 });
+    expect(read('')).toEqual({ tab: 'migrations', source: 'all', search: '', runnerId: undefined, pairId: undefined, attention: undefined, skip: 0 });
   });
 
   it('reads every filter', () => {
@@ -14,7 +14,9 @@ describe('readListFilters', () => {
   });
 
   it.each([
-    ['unknown tab', 'tab=bogus', { tab: 'all' }],
+    ['unknown tab', 'tab=bogus', { tab: 'migrations' }],
+    ['the old All tab', 'tab=all', { tab: 'migrations' }],
+    ['the old Active tab', 'tab=active', { tab: 'migrations' }],
     ['unknown source', 'source=nope', { source: 'all' }],
     ['non-numeric runner', 'runner=abc', { runnerId: undefined }],
     ['negative runner', 'runner=-4', { runnerId: undefined }],
@@ -42,9 +44,22 @@ describe('readListFilters', () => {
   });
 });
 
+describe('groupFor', () => {
+  it('asks for migrations only by default, and keeps partial success out of completed', () => {
+    expect(groupFor(read(''))).toBe('migrations');
+    expect(groupFor(read('tab=completed'))).toBe('completed_only');
+    expect(groupFor(read('tab=draft'))).toBe('draft');
+  });
+
+  it('lets an attention filter choose its own statuses unless a tab is picked', () => {
+    expect(groupFor(read('attention=stuck'))).toBeUndefined();
+    expect(groupFor(read('attention=stuck&tab=running'))).toBe('running');
+  });
+});
+
 describe('patchListParams', () => {
   it('leaves defaults out of the URL', () => {
-    expect(patchListParams(new URLSearchParams('tab=failed'), { tab: 'all' }).toString()).toBe('');
+    expect(patchListParams(new URLSearchParams('tab=failed'), { tab: 'migrations' }).toString()).toBe('');
   });
 
   it('keeps unrelated keys such as the date range', () => {
